@@ -1,0 +1,50 @@
+import api from "./client";
+import type {
+  CustomPrompt,
+  CustomPromptUpdate,
+  DealAnalysis,
+} from "../types";
+
+export async function getAnalysis(
+  dealId: number,
+): Promise<DealAnalysis | null> {
+  const { data } = await api.get<DealAnalysis | null>(
+    `/analysis/${dealId}`,
+  );
+  return data;
+}
+
+export async function saveAnalysis(
+  dealId: number,
+  analysisText: string,
+  analysisFilePath?: string | null,
+): Promise<DealAnalysis> {
+  const { data } = await api.put<DealAnalysis>(`/analysis/${dealId}`, null, {
+    params: {
+      analysis_text: analysisText,
+      analysis_file_path: analysisFilePath ?? undefined,
+    },
+  });
+  return data;
+}
+
+export async function listPrompts(): Promise<CustomPrompt[]> {
+  const { data } = await api.get<CustomPrompt[]>("/prompts");
+  return data;
+}
+
+export async function getPrompt(promptKey: string): Promise<CustomPrompt> {
+  const { data } = await api.get<CustomPrompt>(`/prompts/${promptKey}`);
+  return data;
+}
+
+export async function updatePrompt(
+  promptKey: string,
+  payload: CustomPromptUpdate,
+): Promise<CustomPrompt> {
+  const { data } = await api.patch<CustomPrompt>(
+    `/prompts/${promptKey}`,
+    payload,
+  );
+  return data;
+}
