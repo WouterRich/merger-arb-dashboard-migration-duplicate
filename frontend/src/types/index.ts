@@ -37,4 +37,6 @@ export type {
   CustomPrompt,
   CustomPromptUpdate,
   ApiError,
+  SECFetchResponse,
+  CIKLookupResponse,
 } from "./common";

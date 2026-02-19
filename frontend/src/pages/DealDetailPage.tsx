@@ -2,10 +2,13 @@ import { useCallback, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { getDeal, updateDeal, deleteDeal } from "../api/deals";
+import { exportDeal } from "../api/analysis";
 import {
   listResearchItems,
   createResearchItem,
   deleteResearchItem,
+  fetchSecFilings,
+  getTypeCounts,
 } from "../api/research";
 import {
   listCalendarEvents,
@@ -37,6 +40,7 @@ import type {
   DealCreate,
   RegulatoryFilingCreate,
   ResearchItemCreate,
+  SECFetchResponse,
 } from "../types";
 
 type Tab = "overview" | "research" | "calendar" | "regulatory";
@@ -52,6 +56,9 @@ export default function DealDetailPage() {
   const [showResearchForm, setShowResearchForm] = useState(false);
   const [showEventForm, setShowEventForm] = useState(false);
   const [showFilingForm, setShowFilingForm] = useState(false);
+  const [secFetchLoading, setSecFetchLoading] = useState(false);
+  const [secFetchResult, setSecFetchResult] = useState<SECFetchResponse | null>(null);
+  const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
 
   const dealFetcher = useCallback(() => getDeal(id), [id]);
   const researchFetcher = useCallback(() => listResearchItems(id), [id]);
@@ -127,6 +134,44 @@ export default function DealDetailPage() {
     refetchRegulatory();
   }
 
+  async function handleFetchSec() {
+    setSecFetchLoading(true);
+    setSecFetchResult(null);
+    try {
+      const result = await fetchSecFilings(id);
+      setSecFetchResult(result);
+      refetchResearch();
+      refreshTypeCounts();
+      refetchDeal(); // refresh last_sec_fetch
+    } catch {
+      setSecFetchResult({
+        fetched: 0,
+        skipped: 0,
+        errors: ["SEC fetch failed. Check backend logs for details."],
+        target_result: null,
+        acquirer_result: null,
+      });
+    }
+    setSecFetchLoading(false);
+  }
+
+  async function refreshTypeCounts() {
+    try {
+      const counts = await getTypeCounts(id);
+      setTypeCounts(counts);
+    } catch {
+      // Ignore — non-critical
+    }
+  }
+
+  // Load type counts when research tab is opened
+  function handleTabChange(t: Tab) {
+    setTab(t);
+    if (t === "research") {
+      refreshTypeCounts();
+    }
+  }
+
   if (loading) return <LoadingSpinner />;
   if (error) return <ErrorAlert message={error} />;
   if (!deal) return <ErrorAlert message="Deal not found" />;
@@ -158,6 +203,13 @@ export default function DealDetailPage() {
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
+          <button
+            className="btn"
+            onClick={() => exportDeal(id)}
+            title="Export deal + research as AI-ready ZIP"
+          >
+            ⬇ Export
+          </button>
           <button className="btn" onClick={() => setShowEdit(true)}>
             Edit
           </button>
@@ -193,6 +245,26 @@ export default function DealDetailPage() {
           value={formatNumber(deal.spread_on_break, 2)}
         />
         <SummaryCard label="CVR" value={deal.cvr} />
+        {deal.target_cik && (
+          <SummaryCard
+            label="Target CIK"
+            value={
+              <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>
+                {deal.target_cik}
+              </span>
+            }
+          />
+        )}
+        {deal.acquirer_cik && (
+          <SummaryCard
+            label="Acquirer CIK"
+            value={
+              <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>
+                {deal.acquirer_cik}
+              </span>
+            }
+          />
+        )}
       </div>
 
       {/* Tabs */}
@@ -202,7 +274,7 @@ export default function DealDetailPage() {
             <button
               key={t}
               className={`tab ${tab === t ? "active" : ""}`}
-              onClick={() => setTab(t)}
+              onClick={() => handleTabChange(t)}
             >
               {t === "overview"
                 ? "Overview"
@@ -269,6 +341,11 @@ export default function DealDetailPage() {
             <div className="flex-between" style={{ marginBottom: 12 }}>
               <span className="text-muted" style={{ fontSize: "0.82rem" }}>
                 {research?.length ?? 0} items
+                {deal.target_cik && (
+                  <span style={{ marginLeft: 8, fontSize: "0.72rem", opacity: 0.7 }}>
+                    CIK: {deal.target_cik}
+                  </span>
+                )}
               </span>
               <button
                 className="btn btn-sm"
@@ -281,6 +358,12 @@ export default function DealDetailPage() {
               items={research ?? []}
               onDelete={handleDeleteResearch}
               onAdd={() => setShowResearchForm(true)}
+              onFetchSec={handleFetchSec}
+              fetchLoading={secFetchLoading}
+              fetchResult={secFetchResult}
+              lastSecFetch={deal.last_sec_fetch}
+              hasCik={!!deal.target_cik || !!deal.acquirer_cik}
+              typeCounts={typeCounts}
             />
           </div>
         )}

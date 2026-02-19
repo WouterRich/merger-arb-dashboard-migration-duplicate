@@ -10,7 +10,7 @@ interface DealTableProps {
 export default function DealTable({ deals }: DealTableProps) {
   const navigate = useNavigate();
 
-  if (deals.length === 0) {
+  if (!deals || deals.length === 0) {
     return (
       <div className="empty-state">
         <p>No deals found. Add a deal to get started.</p>

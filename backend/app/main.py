@@ -36,6 +36,15 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 
     create_db_and_tables()
 
+    # Seed default prompts if they don't exist yet
+    from sqlmodel import Session
+
+    from app.api.routes.analysis import seed_default_prompts
+    from app.core.database import _get_engine
+
+    with Session(_get_engine()) as session:
+        seed_default_prompts(session)
+
     logger.info("Application ready")
     yield
     logger.info("Application shutting down")
@@ -49,6 +58,7 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         lifespan=lifespan,
+        redirect_slashes=False,
     )
 
     # ── CORS ─────────────────────────────────────────────────────

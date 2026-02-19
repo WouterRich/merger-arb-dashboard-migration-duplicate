@@ -24,7 +24,12 @@ class Settings(BaseSettings):
     app_version: str = "2.0.0"
     debug: bool = False
 
-    # ── Database (MariaDB) ───────────────────────────────────────
+    # ── Mode ─────────────────────────────────────────────────────
+    # Set TEST_MODE=true to use a local SQLite file instead of MariaDB.
+    # Useful for local development/testing without a database server.
+    test_mode: bool = True
+
+    # ── Database (MariaDB — used when test_mode=false) ───────────
     db_host: str = "localhost"
     db_port: int = 3306
     db_user: str = "ma_dashboard"
@@ -35,6 +40,9 @@ class Settings(BaseSettings):
     db_pool_recycle: int = 3600
     db_echo: bool = False
 
+    # ── SQLite (used when test_mode=true) ────────────────────────
+    sqlite_path: str = "ma_dashboard_test.db"
+
     # ── File storage ─────────────────────────────────────────────
     upload_dir: Path = Path("uploads")
 
@@ -43,7 +51,9 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
-        """Construct the SQLAlchemy-compatible MariaDB connection string."""
+        """Return the appropriate connection string based on mode."""
+        if self.test_mode:
+            return f"sqlite:///{self.sqlite_path}"
         return (
             f"mysql+pymysql://{self.db_user}:{self.db_password}"
             f"@{self.db_host}:{self.db_port}/{self.db_name}"

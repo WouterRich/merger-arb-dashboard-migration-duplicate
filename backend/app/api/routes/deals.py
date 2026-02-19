@@ -13,8 +13,34 @@ from app.core.database import get_session
 from app.core.exceptions import NotFoundError
 from app.core.logging import logger
 from app.models.deal import Deal
+from app.utils.cik_lookup import format_cik, is_us_equity, lookup_cik
 
 router = APIRouter(prefix="/deals", tags=["deals"])
+
+
+def _auto_resolve_cik(
+    data: dict,
+    ticker_key: str,
+    cik_key: str,
+) -> None:
+    """Auto-lookup CIK from Bloomberg ticker if not already provided.
+
+    Mutates `data` in-place, setting `cik_key` if a CIK is found.
+    Only looks up US Equity tickers.
+    """
+    ticker = data.get(ticker_key, "") or ""
+    existing_cik = data.get(cik_key, "") or ""
+
+    if existing_cik or not ticker:
+        return
+
+    if not is_us_equity(ticker):
+        return
+
+    cik = lookup_cik(ticker)
+    if cik:
+        data[cik_key] = format_cik(cik)
+        logger.info("Auto-resolved CIK for %s: %s", ticker, data[cik_key])
 
 
 @router.get("", response_model=DealListResponse)
@@ -60,17 +86,26 @@ def create_deal(
     payload: DealCreate,
     session: Session = Depends(get_session),
 ) -> DealResponse:
-    """Create a new deal."""
-    deal = Deal(**payload.model_dump())
+    """Create a new deal. Auto-resolves CIK from Bloomberg tickers."""
+    data = payload.model_dump()
+
+    # Auto-lookup CIK for target ticker
+    _auto_resolve_cik(data, "target_ticker", "target_cik")
+    # Auto-lookup CIK for acquirer ticker
+    _auto_resolve_cik(data, "acquirer_ticker", "acquirer_cik")
+
+    deal = Deal(**data)
     session.add(deal)
     session.commit()
     session.refresh(deal)
 
     logger.info(
-        "Created deal %d: %s (%s)",
+        "Created deal %d: %s (%s) [target_cik=%s, acquirer_cik=%s]",
         deal.id,
         deal.target_company,
         deal.target_ticker,
+        deal.target_cik or "none",
+        deal.acquirer_cik or "none",
     )
     return DealResponse.model_validate(deal)
 
@@ -81,12 +116,19 @@ def update_deal(
     payload: DealUpdate,
     session: Session = Depends(get_session),
 ) -> DealResponse:
-    """Partially update a deal. Only provided fields are changed."""
+    """Partially update a deal. Auto-resolves CIK when ticker changes."""
     deal = session.get(Deal, deal_id)
     if not deal:
         raise NotFoundError("Deal", deal_id)
 
     update_data = payload.model_dump(exclude_unset=True)
+
+    # Auto-lookup CIK if ticker changed and no CIK provided
+    if "target_ticker" in update_data and "target_cik" not in update_data:
+        _auto_resolve_cik(update_data, "target_ticker", "target_cik")
+    if "acquirer_ticker" in update_data and "acquirer_cik" not in update_data:
+        _auto_resolve_cik(update_data, "acquirer_ticker", "acquirer_cik")
+
     for field, value in update_data.items():
         setattr(deal, field, value)
 

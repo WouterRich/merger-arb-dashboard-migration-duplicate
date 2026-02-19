@@ -16,7 +16,7 @@ class DealPrice(SQLModel, table=True):
 
     __tablename__ = "deal_prices"
     __table_args__ = (
-        sa.Index("idx_deal_prices_lookup", "deal_id", sa.text("price_date DESC")),
+        sa.Index("idx_deal_prices_lookup", "deal_id", "price_date"),
     )
 
     id: int | None = Field(default=None, primary_key=True)

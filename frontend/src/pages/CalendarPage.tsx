@@ -41,7 +41,7 @@ export default function CalendarPage() {
       {events && (
         <div className="card">
           <CalendarView
-            events={events}
+            events={events ?? []}
             onDelete={handleDelete}
             onAdd={() => setShowForm(true)}
           />

@@ -52,7 +52,7 @@ export default function RegulatoryPage() {
       {filings && (
         <div className="card">
           <RegulatoryTable
-            filings={filings}
+            filings={filings ?? []}
             onDelete={handleDelete}
             onAdd={() => setShowForm(true)}
           />

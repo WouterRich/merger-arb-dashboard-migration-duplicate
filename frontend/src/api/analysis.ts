@@ -48,3 +48,9 @@ export async function updatePrompt(
   );
   return data;
 }
+
+/** Download the AI export ZIP for a deal. Opens browser download dialog. */
+export function exportDeal(dealId: number): void {
+  const baseUrl = api.defaults.baseURL ?? "/api/v1";
+  window.open(`${baseUrl}/export/${dealId}`, "_blank");
+}

@@ -76,7 +76,7 @@ export default function DealsPage() {
       {loading && <LoadingSpinner />}
       {data && (
         <div className="card">
-          <DealTable deals={data.items} />
+          <DealTable deals={data.items ?? []} />
           <div
             className="text-muted"
             style={{ marginTop: 10, fontSize: "0.78rem" }}

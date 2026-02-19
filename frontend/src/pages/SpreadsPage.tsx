@@ -100,13 +100,13 @@ export default function SpreadsPage() {
             <>
               <div className="card">
                 <SpreadsTable
-                  spreads={overview.spreads}
-                  totals={overview.totals}
+                  spreads={overview.spreads ?? []}
+                  totals={overview.totals ?? { gain_eur: 0, risk_eur: 0, count: 0, avg_ann_net: null }}
                   onQuickEdit={handleQuickEdit}
                 />
               </div>
 
-              {overview.deals_without_terms.length > 0 && (
+              {(overview.deals_without_terms?.length ?? 0) > 0 && (
                 <div className="card" style={{ marginTop: 16 }}>
                   <div className="card-header">
                     <h3 className="card-title">
@@ -120,7 +120,7 @@ export default function SpreadsPage() {
                       gap: 8,
                     }}
                   >
-                    {overview.deals_without_terms.map((d) => (
+                    {(overview.deals_without_terms ?? []).map((d) => (
                       <button
                         key={d.id}
                         className="btn btn-sm"

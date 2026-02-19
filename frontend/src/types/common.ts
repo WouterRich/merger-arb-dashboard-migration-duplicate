@@ -129,3 +129,29 @@ export interface CustomPromptUpdate {
 export interface ApiError {
   detail: string;
 }
+
+/** Response from SEC filing fetch operation */
+export interface SECFetchResponse {
+  fetched: number;
+  skipped: number;
+  errors: string[];
+  target_result: {
+    fetched: number;
+    skipped: number;
+    errors: string[];
+    label: string;
+  } | null;
+  acquirer_result: {
+    fetched: number;
+    skipped: number;
+    errors: string[];
+    label: string;
+  } | null;
+}
+
+/** Response from CIK lookup */
+export interface CIKLookupResponse {
+  cik: string | null;
+  ticker: string;
+  message: string | null;
+}

@@ -24,27 +24,38 @@ def _get_engine():
         return _engine
 
     settings = get_settings()
-    logger.info(
-        "Creating database engine: host=%s, db=%s, pool_size=%d, max_overflow=%d",
-        settings.db_host,
-        settings.db_name,
-        settings.db_pool_size,
-        settings.db_max_overflow,
-    )
 
-    _engine = create_engine(
-        settings.database_url,
-        echo=settings.db_echo,
-        pool_size=settings.db_pool_size,
-        max_overflow=settings.db_max_overflow,
-        pool_recycle=settings.db_pool_recycle,
-        pool_pre_ping=True,
-    )
+    if settings.test_mode:
+        logger.info(
+            "Creating SQLite engine (test mode): %s",
+            settings.sqlite_path,
+        )
+        _engine = create_engine(
+            settings.database_url,
+            echo=settings.db_echo,
+            connect_args={"check_same_thread": False},
+        )
+    else:
+        logger.info(
+            "Creating MariaDB engine: host=%s, db=%s, pool_size=%d, max_overflow=%d",
+            settings.db_host,
+            settings.db_name,
+            settings.db_pool_size,
+            settings.db_max_overflow,
+        )
+        _engine = create_engine(
+            settings.database_url,
+            echo=settings.db_echo,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_recycle=settings.db_pool_recycle,
+            pool_pre_ping=True,
+        )
 
-    # Log pool checkout events at DEBUG level
-    @event.listens_for(_engine, "checkout")
-    def _on_checkout(dbapi_conn, connection_record, connection_proxy):
-        logger.debug("Connection checked out from pool")
+        # Log pool checkout events at DEBUG level
+        @event.listens_for(_engine, "checkout")
+        def _on_checkout(dbapi_conn, connection_record, connection_proxy):
+            logger.debug("Connection checked out from pool")
 
     return _engine
 

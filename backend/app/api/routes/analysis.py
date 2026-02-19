@@ -1,21 +1,26 @@
-"""Analysis and custom prompts API routes."""
+"""Analysis, custom prompts, and deal export API routes."""
 
 from datetime import datetime
 
 from fastapi import APIRouter, Depends
-from sqlmodel import Session, select
+from fastapi.responses import StreamingResponse
+from sqlmodel import Session, col, select
 
 from app.api.schemas.common import (
     CustomPromptResponse,
     CustomPromptUpdate,
     DealAnalysisResponse,
 )
+from app.core.config import get_settings
 from app.core.database import get_session
 from app.core.exceptions import NotFoundError
 from app.core.logging import logger
+from app.models.calendar_event import CalendarEvent
 from app.models.custom_prompt import CustomPrompt
 from app.models.deal import Deal
 from app.models.deal_analysis import DealAnalysis
+from app.models.research_item import ResearchItem
+from app.utils.exporter import export_deal
 
 router = APIRouter(tags=["analysis"])
 
@@ -72,6 +77,78 @@ def save_analysis(
     return DealAnalysisResponse.model_validate(analysis)
 
 
+# ── Deal export (AI-ready ZIP) ───────────────────────────────────
+
+
+@router.get("/export/{deal_id}")
+def export_deal_zip(
+    deal_id: int,
+    session: Session = Depends(get_session),
+) -> StreamingResponse:
+    """Export a deal and all its research as an AI-ready ZIP file.
+
+    Returns a ZIP containing:
+      - PROMPT_1_Deal_Analysis.txt (pre-filled merger arb prompt)
+      - PROMPT_2_Calendar_Events.txt (pre-filled calendar prompt)
+      - RESEARCH_CONTENT.txt (deal overview + all filing texts)
+      - uploaded_files/ (original uploaded files)
+      - README.txt (step-by-step AI workflow)
+    """
+    deal = session.get(Deal, deal_id)
+    if not deal:
+        raise NotFoundError("Deal", deal_id)
+
+    # Gather all related data
+    items = session.exec(
+        select(ResearchItem)
+        .where(ResearchItem.deal_id == deal_id)
+        .order_by(col(ResearchItem.date_published).desc())
+    ).all()
+
+    events = session.exec(
+        select(CalendarEvent)
+        .where(CalendarEvent.deal_id == deal_id)
+        .order_by(col(CalendarEvent.event_date))
+    ).all()
+
+    analysis = session.exec(
+        select(DealAnalysis).where(DealAnalysis.deal_id == deal_id)
+    ).first()
+
+    # Build prompt getter that reads from DB
+    def prompt_getter(prompt_key: str) -> str:
+        prompt = session.exec(
+            select(CustomPrompt).where(CustomPrompt.prompt_key == prompt_key)
+        ).first()
+        return prompt.prompt_text if prompt else ""
+
+    settings = get_settings()
+    upload_dir = str(settings.upload_dir)
+
+    zip_buffer = export_deal(
+        deal=deal,
+        items=list(items),
+        events=list(events),
+        analysis=analysis,
+        upload_dir=upload_dir,
+        prompt_getter=prompt_getter,
+    )
+
+    # Build filename
+    ticker = deal.target_ticker or "DEAL"
+    short_ticker = ticker.split()[0] if ticker else "DEAL"
+    date_str = datetime.now().strftime("%Y-%m-%d")
+    filename = f"{short_ticker}_AI_EXPORT_{date_str}.zip"
+
+    return StreamingResponse(
+        zip_buffer,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
+
+
 # ── Custom prompts ───────────────────────────────────────────────
 
 
@@ -121,3 +198,36 @@ def update_prompt(
 
     logger.info("Updated prompt '%s'", prompt_key)
     return CustomPromptResponse.model_validate(prompt)
+
+
+# ── Prompt Seeding ───────────────────────────────────────────────
+
+
+def seed_default_prompts(session: Session) -> None:
+    """Seed default prompt templates into the database if they don't exist.
+
+    Called once at application startup.
+    """
+    from app.utils.default_prompts import ALL_DEFAULT_PROMPTS
+
+    existing_keys = set(
+        session.exec(select(CustomPrompt.prompt_key)).all()
+    )
+
+    count = 0
+    for key, (name, text) in ALL_DEFAULT_PROMPTS.items():
+        if key in existing_keys:
+            continue
+        prompt = CustomPrompt(
+            prompt_key=key,
+            prompt_name=name,
+            prompt_text=text,
+        )
+        session.add(prompt)
+        count += 1
+
+    if count > 0:
+        session.commit()
+        logger.info("Seeded %d default prompt templates", count)
+    else:
+        logger.debug("All default prompts already present")

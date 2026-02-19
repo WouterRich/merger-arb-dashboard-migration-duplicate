@@ -1,6 +1,7 @@
 """Deal model — the master record for each M&A transaction."""
 
 from datetime import date, datetime
+from typing import Optional
 
 import sqlalchemy as sa
 from sqlmodel import Field, Relationship, SQLModel
@@ -86,7 +87,7 @@ class Deal(SQLModel, table=True):
         back_populates="deal",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
-    analysis: "DealAnalysis | None" = Relationship(
+    analysis: Optional["DealAnalysis"] = Relationship(
         back_populates="deal",
         sa_relationship_kwargs={"cascade": "all, delete-orphan", "uselist": False},
     )
@@ -94,7 +95,7 @@ class Deal(SQLModel, table=True):
         back_populates="deal",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
-    spread_terms: "SpreadTerms | None" = Relationship(
+    spread_terms: Optional["SpreadTerms"] = Relationship(
         back_populates="deal",
         sa_relationship_kwargs={"cascade": "all, delete-orphan", "uselist": False},
     )
