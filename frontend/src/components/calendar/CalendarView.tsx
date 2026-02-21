@@ -1,140 +1,101 @@
 import { useState } from "react";
-import type { CalendarEvent, CalendarEventCreate, Deal } from "../../types";
-import { Modal, StatusBadge } from "../common";
-import { daysUntil, formatDate } from "../../utils/format";
+import type {
+  CalendarEvent,
+  CalendarEventCreate,
+  CalendarEventUpdate,
+  Deal,
+} from "../../types";
+import { Modal } from "../common";
 
-/* ── Calendar table ────────────────────────────────────────────── */
+/* ── Date format helpers (MM/DD/YYYY ↔ YYYY-MM-DD) ─────────── */
 
-interface CalendarViewProps {
-  events: CalendarEvent[];
-  onDelete: (eventId: number) => void;
-  onAdd: () => void;
+/** YYYY-MM-DD → MM/DD/YYYY for display. */
+function toDisplayDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const parts = iso.slice(0, 10).split("-");
+  if (parts.length !== 3) return iso;
+  return `${parts[1]}/${parts[2]}/${parts[0]}`;
 }
 
-export function CalendarView({ events, onDelete, onAdd }: CalendarViewProps) {
-  if (events.length === 0) {
-    return (
-      <div className="empty-state">
-        <p>No calendar events.</p>
-        <button
-          className="btn btn-primary"
-          style={{ marginTop: 12 }}
-          onClick={onAdd}
-        >
-          + Add Event
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Days</th>
-            <th>Ticker</th>
-            <th>Event</th>
-            <th>Type</th>
-            <th>Description</th>
-            <th style={{ width: 40 }} />
-          </tr>
-        </thead>
-        <tbody>
-          {events.map((evt) => {
-            const days = daysUntil(evt.event_date);
-            const isPast = days != null && days < 0;
-            return (
-              <tr key={evt.id} style={{ opacity: isPast ? 0.5 : 1 }}>
-                <td>{formatDate(evt.event_date)}</td>
-                <td>
-                  {days != null && (
-                    <span
-                      style={{
-                        color:
-                          days <= 3
-                            ? "var(--red)"
-                            : days <= 14
-                              ? "var(--yellow)"
-                              : "var(--text-muted)",
-                        fontWeight: days <= 3 ? 600 : 400,
-                      }}
-                    >
-                      {days === 0 ? "Today" : days > 0 ? `${days}d` : `${days}d`}
-                    </span>
-                  )}
-                </td>
-                <td>
-                  <strong style={{ color: "var(--accent)" }}>
-                    {evt.target_ticker || "—"}
-                  </strong>
-                </td>
-                <td>{evt.event_title}</td>
-                <td>
-                  {evt.event_type ? (
-                    <StatusBadge status={evt.event_type} />
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td className="text-muted">
-                  {evt.description
-                    ? evt.description.length > 60
-                      ? `${evt.description.slice(0, 60)}…`
-                      : evt.description
-                    : "—"}
-                </td>
-                <td>
-                  <button
-                    className="btn-icon"
-                    onClick={() => onDelete(evt.id)}
-                    title="Delete"
-                  >
-                    ✕
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+/** MM/DD/YYYY → YYYY-MM-DD for API. Returns null if invalid. */
+function toIsoDate(display: string): string | null {
+  // Accept MM/DD/YYYY or M/D/YYYY
+  const match = display.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return null;
+  const [, mm, dd, yyyy] = match;
+  const m = parseInt(mm, 10);
+  const d = parseInt(dd, 10);
+  const y = parseInt(yyyy, 10);
+  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return null;
+  return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
 }
 
-/* ── Event form ────────────────────────────────────────────────── */
+/* ── Event form (create + edit) ────────────────────────────────── */
 
 interface EventFormProps {
   deals: Deal[];
   onSubmit: (data: CalendarEventCreate) => Promise<void>;
   onClose: () => void;
+  editEvent?: CalendarEvent | null;
+  onUpdate?: (eventId: number, data: CalendarEventUpdate) => Promise<void>;
 }
 
-export function EventForm({ deals, onSubmit, onClose }: EventFormProps) {
-  const [dealId, setDealId] = useState<number | "">(deals[0]?.id ?? "");
-  const [eventDate, setEventDate] = useState("");
-  const [eventTitle, setEventTitle] = useState("");
-  const [eventType, setEventType] = useState("");
-  const [description, setDescription] = useState("");
+export function EventForm({
+  deals,
+  onSubmit,
+  onClose,
+  editEvent,
+  onUpdate,
+}: EventFormProps) {
+  const isEdit = !!editEvent;
+
+  const [dealId, setDealId] = useState<number | "">(
+    editEvent?.deal_id ?? deals[0]?.id ?? "",
+  );
+  const [dateDisplay, setDateDisplay] = useState(
+    toDisplayDate(editEvent?.event_date),
+  );
+  const [eventTitle, setEventTitle] = useState(editEvent?.event_title ?? "");
+  const [eventType, setEventType] = useState(editEvent?.event_type ?? "");
+  const [description, setDescription] = useState(
+    editEvent?.description ?? "",
+  );
   const [saving, setSaving] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
 
   async function handleSubmit() {
-    if (!dealId || !eventDate || !eventTitle.trim()) return;
+    const isoDate = toIsoDate(dateDisplay);
+    if (!isoDate) {
+      setDateError("Enter date as MM/DD/YYYY");
+      return;
+    }
+    setDateError(null);
+
+    if (!dealId || !eventTitle.trim()) return;
     setSaving(true);
-    await onSubmit({
-      deal_id: Number(dealId),
-      event_date: eventDate,
-      event_title: eventTitle,
-      event_type: eventType || null,
-      description: description || null,
-    });
+
+    if (isEdit && onUpdate && editEvent) {
+      await onUpdate(editEvent.id, {
+        event_date: isoDate,
+        event_title: eventTitle,
+        event_type: eventType || null,
+        description: description || null,
+      });
+    } else {
+      await onSubmit({
+        deal_id: Number(dealId),
+        event_date: isoDate,
+        event_title: eventTitle,
+        event_type: eventType || null,
+        description: description || null,
+      });
+    }
     setSaving(false);
   }
 
   return (
     <Modal
-      title="Add Calendar Event"
+      title={isEdit ? "Edit Calendar Event" : "Add Calendar Event"}
       onClose={onClose}
       actions={
         <>
@@ -146,7 +107,7 @@ export function EventForm({ deals, onSubmit, onClose }: EventFormProps) {
             onClick={handleSubmit}
             disabled={saving}
           >
-            {saving ? "Saving…" : "Add"}
+            {saving ? "Saving…" : isEdit ? "Save" : "Add"}
           </button>
         </>
       }
@@ -157,6 +118,7 @@ export function EventForm({ deals, onSubmit, onClose }: EventFormProps) {
           className="form-select"
           value={dealId}
           onChange={(e) => setDealId(Number(e.target.value))}
+          disabled={isEdit}
         >
           <option value="">Select deal…</option>
           {deals.map((d) => (
@@ -168,13 +130,22 @@ export function EventForm({ deals, onSubmit, onClose }: EventFormProps) {
       </div>
       <div className="form-row" style={{ marginBottom: 12 }}>
         <div className="form-group">
-          <label className="form-label">Date *</label>
+          <label className="form-label">Date * (MM/DD/YYYY)</label>
           <input
             className="form-input"
-            type="date"
-            value={eventDate}
-            onChange={(e) => setEventDate(e.target.value)}
+            type="text"
+            value={dateDisplay}
+            onChange={(e) => {
+              setDateDisplay(e.target.value);
+              setDateError(null);
+            }}
+            placeholder="MM/DD/YYYY"
           />
+          {dateError && (
+            <span style={{ color: "var(--red)", fontSize: "0.72rem", marginTop: 2 }}>
+              {dateError}
+            </span>
+          )}
         </div>
         <div className="form-group">
           <label className="form-label">Type</label>

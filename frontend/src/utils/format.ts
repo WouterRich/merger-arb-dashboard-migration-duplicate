@@ -37,26 +37,28 @@ export function formatCurrency(
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
-  const d = new Date(value);
+  const d = new Date(value + (value.length === 10 ? "T00:00:00" : ""));
   if (isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-GB", {
+  return d.toLocaleDateString("en-US", {
+    month: "2-digit",
     day: "2-digit",
-    month: "short",
     year: "numeric",
   });
 }
 
 export function formatDateShort(value: string | null | undefined): string {
   if (!value) return "—";
-  const d = new Date(value);
+  const d = new Date(value + (value.length === 10 ? "T00:00:00" : ""));
   if (isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+  return d.toLocaleDateString("en-US", { month: "short", day: "2-digit" });
 }
 
 /** Days from today to a date string. Negative = past. */
 export function daysUntil(dateStr: string | null | undefined): number | null {
   if (!dateStr) return null;
-  const target = new Date(dateStr);
+  // Append T00:00:00 to bare YYYY-MM-DD so it parses as local time, not UTC
+  const raw = dateStr.length === 10 ? dateStr + "T00:00:00" : dateStr;
+  const target = new Date(raw);
   if (isNaN(target.getTime())) return null;
   const now = new Date();
   now.setHours(0, 0, 0, 0);
@@ -72,9 +74,10 @@ export function spreadColor(value: number | null | undefined): string {
   return "var(--text-primary)";
 }
 
-/** Status badge colour. */
+/** Status / event-type badge colour. */
 export function statusColor(status: string): string {
   switch (status.toLowerCase()) {
+    // Deal statuses
     case "active":
       return "var(--green)";
     case "closed":
@@ -90,6 +93,29 @@ export function statusColor(status: string): string {
       return "var(--yellow)";
     case "phase_2":
       return "var(--orange)";
+    // Calendar event types (matches grid badge colors)
+    case "regulatory":
+    case "regulatory_filing":
+    case "regulatory_deadline":
+      return "#e8760b";
+    case "deadline":
+      return "#d44040";
+    case "filing":
+      return "#3b7dd8";
+    case "shareholder":
+    case "shareholder_vote":
+    case "vote":
+      return "#2ea86f";
+    case "closing":
+    case "expected_close":
+      return "#1b9e5e";
+    case "court":
+    case "hearing":
+      return "#8b5cf6";
+    case "earnings":
+      return "#c99a2e";
+    case "announcement":
+      return "#4a8fe7";
     default:
       return "var(--text-muted)";
   }
