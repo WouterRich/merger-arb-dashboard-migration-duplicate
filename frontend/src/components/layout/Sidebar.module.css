@@ -19,8 +19,9 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 .logoIcon {
-  font-size: 1.2rem;
   color: var(--accent);
+  display: flex;
+  align-items: center;
 }
 .logoText {
   font-size: 0.95rem;
@@ -55,13 +56,15 @@
 }
 .navItem.active {
   background: var(--accent-dim);
-  color: var(--accent-hover);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .navIcon {
-  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 22px;
-  text-align: center;
 }
 
 .footer {

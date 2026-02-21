@@ -5,11 +5,11 @@ import type {
   CalendarEventUpdate,
   Deal,
 } from "../../types";
-import { Modal } from "../common";
+import { Modal, StatusBadge } from "../common";
+import { daysUntil, formatDate } from "../../utils/format";
 
-/* ── Date format helpers (MM/DD/YYYY ↔ YYYY-MM-DD) ─────────── */
+/* ── Date format helpers (MM/DD/YYYY <-> YYYY-MM-DD) ─────────── */
 
-/** YYYY-MM-DD → MM/DD/YYYY for display. */
 function toDisplayDate(iso: string | null | undefined): string {
   if (!iso) return "";
   const parts = iso.slice(0, 10).split("-");
@@ -17,9 +17,7 @@ function toDisplayDate(iso: string | null | undefined): string {
   return `${parts[1]}/${parts[2]}/${parts[0]}`;
 }
 
-/** MM/DD/YYYY → YYYY-MM-DD for API. Returns null if invalid. */
 function toIsoDate(display: string): string | null {
-  // Accept MM/DD/YYYY or M/D/YYYY
   const match = display.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (!match) return null;
   const [, mm, dd, yyyy] = match;
@@ -28,6 +26,106 @@ function toIsoDate(display: string): string | null {
   const y = parseInt(yyyy, 10);
   if (m < 1 || m > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return null;
   return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+}
+
+/* ── Calendar table (used in DealDetailPage) ──────────────────── */
+
+interface CalendarViewProps {
+  events: CalendarEvent[];
+  onDelete: (eventId: number) => void;
+  onAdd: () => void;
+}
+
+export function CalendarView({ events, onDelete, onAdd }: CalendarViewProps) {
+  if (events.length === 0) {
+    return (
+      <div className="empty-state">
+        <p>No calendar events.</p>
+        <button
+          className="btn btn-primary"
+          style={{ marginTop: 12 }}
+          onClick={onAdd}
+        >
+          + Add Event
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Days</th>
+            <th>Ticker</th>
+            <th>Event</th>
+            <th>Type</th>
+            <th>Description</th>
+            <th style={{ width: 40 }} />
+          </tr>
+        </thead>
+        <tbody>
+          {events.map((evt) => {
+            const days = daysUntil(evt.event_date);
+            const isPast = days != null && days < 0;
+            return (
+              <tr key={evt.id} style={{ opacity: isPast ? 0.5 : 1 }}>
+                <td>{formatDate(evt.event_date)}</td>
+                <td>
+                  {days != null && (
+                    <span
+                      style={{
+                        color:
+                          days <= 3
+                            ? "var(--red)"
+                            : days <= 14
+                              ? "var(--yellow)"
+                              : "var(--text-muted)",
+                        fontWeight: days <= 3 ? 600 : 400,
+                      }}
+                    >
+                      {days === 0 ? "Today" : `${days}d`}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  <strong style={{ color: "var(--accent)" }}>
+                    {evt.target_ticker || "\u2014"}
+                  </strong>
+                </td>
+                <td>{evt.event_title}</td>
+                <td>
+                  {evt.event_type ? (
+                    <StatusBadge status={evt.event_type} />
+                  ) : (
+                    "\u2014"
+                  )}
+                </td>
+                <td className="text-muted">
+                  {evt.description
+                    ? evt.description.length > 60
+                      ? `${evt.description.slice(0, 60)}\u2026`
+                      : evt.description
+                    : "\u2014"}
+                </td>
+                <td>
+                  <button
+                    className="btn-icon"
+                    onClick={() => onDelete(evt.id)}
+                    title="Delete"
+                  >
+                    \u2715
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 /* ── Event form (create + edit) ────────────────────────────────── */
@@ -107,7 +205,7 @@ export function EventForm({
             onClick={handleSubmit}
             disabled={saving}
           >
-            {saving ? "Saving…" : isEdit ? "Save" : "Add"}
+            {saving ? "Saving\u2026" : isEdit ? "Save" : "Add"}
           </button>
         </>
       }
@@ -120,7 +218,7 @@ export function EventForm({
           onChange={(e) => setDealId(Number(e.target.value))}
           disabled={isEdit}
         >
-          <option value="">Select deal…</option>
+          <option value="">Select deal\u2026</option>
           {deals.map((d) => (
             <option key={d.id} value={d.id}>
               {d.target_ticker || d.target_company}
@@ -153,7 +251,7 @@ export function EventForm({
             className="form-input"
             value={eventType}
             onChange={(e) => setEventType(e.target.value)}
-            placeholder="deadline, hearing, vote…"
+            placeholder="deadline, hearing, vote\u2026"
           />
         </div>
       </div>

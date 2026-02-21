@@ -1,31 +1,32 @@
-/* ── Design tokens ──────────────────────────────────────────────── */
+/* ── Design tokens — Light theme ────────────────────────────────── */
 :root {
-  --bg-primary: #0f1117;
-  --bg-secondary: #161822;
-  --bg-tertiary: #1c1f2e;
-  --bg-elevated: #222538;
-  --bg-hover: #282b40;
+  --bg-primary: #f8f9fb;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f1f3f7;
+  --bg-elevated: #ebeef3;
+  --bg-hover: #edf0f5;
 
-  --border: #2a2d42;
-  --border-subtle: #1f2236;
+  --border: #d8dce6;
+  --border-subtle: #e6e9f0;
 
-  --text-primary: #e8eaf0;
-  --text-secondary: #a0a4b8;
-  --text-muted: #6b6f84;
+  --text-primary: #1a1d26;
+  --text-secondary: #4b5167;
+  --text-muted: #8b90a0;
 
-  --accent: #5b8af5;
-  --accent-hover: #7ba3ff;
-  --accent-dim: #3a5da8;
+  --accent: #3572e8;
+  --accent-hover: #2b5ec7;
+  --accent-dim: rgba(53, 114, 232, 0.08);
+  --accent-light: rgba(53, 114, 232, 0.12);
 
-  --green: #3ecf8e;
-  --green-dim: rgba(62, 207, 142, 0.12);
-  --red: #f5574e;
-  --red-dim: rgba(245, 87, 78, 0.12);
-  --yellow: #f0c246;
-  --yellow-dim: rgba(240, 194, 70, 0.12);
-  --orange: #f59e5b;
-  --blue: #5b8af5;
-  --blue-dim: rgba(91, 138, 245, 0.12);
+  --green: #16a34a;
+  --green-dim: rgba(22, 163, 74, 0.08);
+  --red: #dc2626;
+  --red-dim: rgba(220, 38, 38, 0.06);
+  --yellow: #ca8a04;
+  --yellow-dim: rgba(202, 138, 4, 0.08);
+  --orange: #ea580c;
+  --blue: #3572e8;
+  --blue-dim: rgba(53, 114, 232, 0.08);
 
   --font-body: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", monospace;
@@ -34,8 +35,9 @@
   --radius-md: 6px;
   --radius-lg: 10px;
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.1);
 
   --sidebar-width: 220px;
   --header-height: 52px;
@@ -60,7 +62,7 @@ body {
   font-family: var(--font-body);
   background: var(--bg-primary);
   color: var(--text-primary);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 a {
@@ -87,6 +89,12 @@ a:hover {
   background: var(--text-muted);
 }
 
+/* ── Focus ring ────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ── Buttons ───────────────────────────────────────────────────── */
 .btn {
   display: inline-flex;
@@ -99,7 +107,7 @@ a:hover {
   line-height: 1.2;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--bg-tertiary);
+  background: var(--bg-secondary);
   color: var(--text-primary);
   cursor: pointer;
   transition: all 0.15s ease;
@@ -107,16 +115,27 @@ a:hover {
 }
 .btn:hover {
   background: var(--bg-hover);
-  border-color: var(--text-muted);
+  border-color: #c0c5d4;
+}
+.btn:active {
+  background: var(--bg-elevated);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+  box-shadow: 0 1px 2px rgba(53, 114, 232, 0.2);
 }
 .btn-primary:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+}
+.btn-primary:active {
+  background: #2451a8;
 }
 .btn-danger {
   background: transparent;
@@ -137,6 +156,7 @@ a:hover {
   color: var(--text-muted);
   cursor: pointer;
   border-radius: var(--radius-sm);
+  transition: all 0.12s ease;
 }
 .btn-icon:hover {
   color: var(--text-primary);
@@ -164,17 +184,19 @@ a:hover {
   padding: 7px 10px;
   font-family: var(--font-body);
   font-size: 0.85rem;
-  background: var(--bg-primary);
+  background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .form-input:focus,
 .form-select:focus,
 .form-textarea:focus {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+  outline: none;
 }
 .form-input::placeholder {
   color: var(--text-muted);
@@ -199,6 +221,7 @@ a:hover {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: 20px;
+  box-shadow: var(--shadow-sm);
 }
 .card-header {
   display: flex;
@@ -298,6 +321,7 @@ tbody tr.clickable {
   font-size: 1.3rem;
   font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--text-primary);
 }
 
 .empty-state {
@@ -321,7 +345,7 @@ tbody tr.clickable {
 .error-alert {
   padding: 12px 16px;
   background: var(--red-dim);
-  border: 1px solid var(--red);
+  border: 1px solid rgba(220, 38, 38, 0.2);
   border-radius: var(--radius-md);
   color: var(--red);
   font-size: 0.85rem;
@@ -332,7 +356,8 @@ tbody tr.clickable {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -348,7 +373,7 @@ tbody tr.clickable {
   width: 90vw;
   max-height: 85vh;
   overflow-y: auto;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-lg);
   animation: slideUp 0.2s ease;
 }
 .modal-header {
@@ -373,7 +398,7 @@ tbody tr.clickable {
   to { opacity: 1; }
 }
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(12px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -435,7 +460,7 @@ tbody tr.clickable {
 }
 .cal-pill:hover {
   color: var(--text-secondary);
-  border-color: var(--text-muted);
+  border-color: #c0c5d4;
 }
 .cal-pill--active {
   background: var(--accent);
@@ -447,8 +472,6 @@ tbody tr.clickable {
   border-color: var(--accent-hover);
   color: #fff;
 }
-
-/* ── Month navigation ── */
 
 .cal-nav {
   display: flex;
@@ -467,8 +490,6 @@ tbody tr.clickable {
   min-width: 180px;
   text-align: center;
 }
-
-/* ── Grid layout ── */
 
 .cal-grid {
   display: grid;
@@ -493,8 +514,6 @@ tbody tr.clickable {
   border-left: 1px solid var(--border-subtle);
 }
 
-/* ── Day cells ── */
-
 .cal-day {
   height: 120px;
   padding: 4px 5px;
@@ -507,27 +526,27 @@ tbody tr.clickable {
   overflow: hidden;
 }
 .cal-day:hover {
-  background: var(--bg-tertiary);
+  background: var(--bg-hover);
 }
 
 .cal-day--outside {
-  background: var(--bg-primary);
-  opacity: 0.3;
+  background: var(--bg-tertiary);
+  opacity: 0.4;
 }
 .cal-day--outside:hover {
-  background: var(--bg-primary);
+  background: var(--bg-tertiary);
 }
 
 .cal-day--today {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--accent-light);
   box-shadow: inset 3px 0 0 var(--accent);
 }
 .cal-day--today:hover {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: rgba(53, 114, 232, 0.16);
 }
 
 .cal-day--weekend {
-  background: color-mix(in srgb, var(--bg-primary) 50%, var(--bg-secondary));
+  background: #f4f5f8;
 }
 
 .cal-day-num {
@@ -549,8 +568,6 @@ tbody tr.clickable {
   font-weight: 700;
 }
 
-/* ── Scrollable event list inside cells ── */
-
 .cal-day-events {
   display: flex;
   flex-direction: column;
@@ -567,8 +584,6 @@ tbody tr.clickable {
   border-radius: 2px;
 }
 
-/* ── Colored event badges ── */
-
 .cal-evt {
   display: flex;
   align-items: center;
@@ -583,7 +598,7 @@ tbody tr.clickable {
   transition: filter 0.1s ease;
 }
 .cal-evt:hover {
-  filter: brightness(1.2);
+  filter: brightness(0.92);
 }
 .cal-evt:hover .cal-evt-del {
   opacity: 1;
@@ -614,45 +629,43 @@ tbody tr.clickable {
   opacity: 1;
 }
 
-/* Event type colour themes — matching the old app */
+/* Event type colours — muted tints for light theme */
 .cal-evt--regulatory {
-  background: #e8760b;
-  color: #fff;
+  background: #fef3e2;
+  color: #b45309;
 }
 .cal-evt--deadline {
-  background: #d44040;
-  color: #fff;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 .cal-evt--filing {
-  background: #3b7dd8;
-  color: #fff;
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 .cal-evt--shareholder {
-  background: #2ea86f;
-  color: #fff;
+  background: #f0fdf4;
+  color: #15803d;
 }
 .cal-evt--closing {
-  background: #1b9e5e;
-  color: #fff;
+  background: #ecfdf5;
+  color: #047857;
 }
 .cal-evt--court {
-  background: #8b5cf6;
-  color: #fff;
+  background: #f5f3ff;
+  color: #6d28d9;
 }
 .cal-evt--earnings {
-  background: #c99a2e;
-  color: #fff;
+  background: #fefce8;
+  color: #a16207;
 }
 .cal-evt--announcement {
-  background: #4a8fe7;
-  color: #fff;
+  background: #eff6ff;
+  color: #2563eb;
 }
 .cal-evt--other {
   background: var(--bg-elevated);
   color: var(--text-secondary);
 }
-
-/* ── Month events table — max 10 rows visible ── */
 
 .cal-table-scroll {
   max-height: 380px;
