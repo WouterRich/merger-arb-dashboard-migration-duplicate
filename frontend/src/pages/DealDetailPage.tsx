@@ -1,8 +1,14 @@
-import { useCallback, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { getDeal, updateDeal, deleteDeal } from "../api/deals";
-import { exportDeal } from "../api/analysis";
+import {
+  getAnalysis,
+  saveAnalysis,
+  uploadAnalysisFile,
+  analysisFileUrl,
+  exportDeal,
+} from "../api/analysis";
 import {
   listResearchItems,
   createResearchItem,
@@ -21,7 +27,10 @@ import {
   deleteRegulatoryFiling,
 } from "../api/regulatory";
 import DealForm from "../components/deals/DealForm";
-import { ResearchList, ResearchForm } from "../components/research/ResearchList";
+import {
+  ResearchList,
+  ResearchForm,
+} from "../components/research/ResearchList";
 import { CalendarView, EventForm } from "../components/calendar/CalendarView";
 import {
   RegulatoryTable,
@@ -37,28 +46,51 @@ import { formatDate, formatNumber, humanize } from "../utils/format";
 import type {
   CalendarEventCreate,
   Deal,
+  DealAnalysis,
   DealCreate,
   RegulatoryFilingCreate,
   ResearchItemCreate,
   SECFetchResponse,
 } from "../types";
 
-type Tab = "overview" | "research" | "calendar" | "regulatory";
+type Tab = "analysis" | "research" | "calendar" | "regulatory";
 
 export default function DealDetailPage() {
   const { dealId } = useParams<{ dealId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const id = Number(dealId);
 
-  const [tab, setTab] = useState<Tab>("overview");
+  // Read initial tab from navigation state (e.g. from DealTable buttons)
+  const navState = location.state as { tab?: string } | null;
+  const initialTab: Tab =
+    navState?.tab === "research"
+      ? "research"
+      : navState?.tab === "calendar"
+        ? "calendar"
+        : navState?.tab === "regulatory"
+          ? "regulatory"
+          : "analysis";
+
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [showEdit, setShowEdit] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showResearchForm, setShowResearchForm] = useState(false);
   const [showEventForm, setShowEventForm] = useState(false);
   const [showFilingForm, setShowFilingForm] = useState(false);
   const [secFetchLoading, setSecFetchLoading] = useState(false);
-  const [secFetchResult, setSecFetchResult] = useState<SECFetchResponse | null>(null);
+  const [secFetchResult, setSecFetchResult] = useState<SECFetchResponse | null>(
+    null,
+  );
   const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
+
+  // Analysis state
+  const [analysis, setAnalysis] = useState<DealAnalysis | null>(null);
+  const [notes, setNotes] = useState("");
+  const [notesSaving, setNotesSaving] = useState(false);
+  const [notesSaved, setNotesSaved] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const dealFetcher = useCallback(() => getDeal(id), [id]);
   const researchFetcher = useCallback(() => listResearchItems(id), [id]);
@@ -89,6 +121,16 @@ export default function DealDetailPage() {
     regulatoryFetcher,
     [id],
   );
+
+  // Fetch analysis on mount
+  useEffect(() => {
+    getAnalysis(id).then((a) => {
+      setAnalysis(a);
+      setNotes(a?.analysis_text ?? "");
+    });
+  }, [id]);
+
+  /* ── Handlers ── */
 
   async function handleUpdate(payload: DealCreate) {
     await updateDeal(id, payload);
@@ -142,7 +184,7 @@ export default function DealDetailPage() {
       setSecFetchResult(result);
       refetchResearch();
       refreshTypeCounts();
-      refetchDeal(); // refresh last_sec_fetch
+      refetchDeal();
     } catch {
       setSecFetchResult({
         fetched: 0,
@@ -160,16 +202,38 @@ export default function DealDetailPage() {
       const counts = await getTypeCounts(id);
       setTypeCounts(counts);
     } catch {
-      // Ignore — non-critical
+      /* non-critical */
     }
   }
 
-  // Load type counts when research tab is opened
   function handleTabChange(t: Tab) {
     setTab(t);
-    if (t === "research") {
-      refreshTypeCounts();
-    }
+    if (t === "research") refreshTypeCounts();
+  }
+
+  /* ── Analysis handlers ── */
+
+  async function handleSaveNotes() {
+    setNotesSaving(true);
+    setNotesSaved(false);
+    await saveAnalysis(id, notes, analysis?.analysis_file_path);
+    const updated = await getAnalysis(id);
+    setAnalysis(updated);
+    setNotesSaving(false);
+    setNotesSaved(true);
+    setTimeout(() => setNotesSaved(false), 2000);
+  }
+
+  async function handleUploadFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    const updated = await uploadAnalysisFile(id, file);
+    setAnalysis(updated);
+    setNotes(updated.analysis_text ?? notes);
+    setUploading(false);
+    // Reset file input
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   if (loading) return <LoadingSpinner />;
@@ -208,12 +272,15 @@ export default function DealDetailPage() {
             onClick={() => exportDeal(id)}
             title="Export deal + research as AI-ready ZIP"
           >
-            ⬇ Export
+            Export
           </button>
           <button className="btn" onClick={() => setShowEdit(true)}>
             Edit
           </button>
-          <button className="btn btn-danger" onClick={() => setShowDelete(true)}>
+          <button
+            className="btn btn-danger"
+            onClick={() => setShowDelete(true)}
+          >
             Delete
           </button>
         </div>
@@ -228,14 +295,20 @@ export default function DealDetailPage() {
           marginBottom: 20,
         }}
       >
-        <SummaryCard label="Status" value={<StatusBadge status={deal.status} />} />
+        <SummaryCard
+          label="Status"
+          value={<StatusBadge status={deal.status} />}
+        />
         <SummaryCard label="Type" value={humanize(deal.deal_type)} />
         <SummaryCard
           label="Deal Price"
           value={`${formatNumber(deal.deal_price, 2)} ${deal.deal_currency}`}
         />
         <SummaryCard label="Region" value={deal.region} />
-        <SummaryCard label="Announced" value={formatDate(deal.announcement_date)} />
+        <SummaryCard
+          label="Announced"
+          value={formatDate(deal.announcement_date)}
+        />
         <SummaryCard
           label="Expected Close"
           value={formatDate(deal.expected_close_date)}
@@ -249,7 +322,12 @@ export default function DealDetailPage() {
           <SummaryCard
             label="Target CIK"
             value={
-              <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>
+              <span
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "0.78rem",
+                }}
+              >
                 {deal.target_cik}
               </span>
             }
@@ -259,7 +337,12 @@ export default function DealDetailPage() {
           <SummaryCard
             label="Acquirer CIK"
             value={
-              <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>
+              <span
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "0.78rem",
+                }}
+              >
                 {deal.acquirer_cik}
               </span>
             }
@@ -269,15 +352,15 @@ export default function DealDetailPage() {
 
       {/* Tabs */}
       <div className="tabs">
-        {(["overview", "research", "calendar", "regulatory"] as Tab[]).map(
+        {(["analysis", "research", "calendar", "regulatory"] as Tab[]).map(
           (t) => (
             <button
               key={t}
               className={`tab ${tab === t ? "active" : ""}`}
               onClick={() => handleTabChange(t)}
             >
-              {t === "overview"
-                ? "Overview"
+              {t === "analysis"
+                ? "Analysis"
                 : t === "research"
                   ? `Research (${research?.length ?? 0})`
                   : t === "calendar"
@@ -290,47 +373,100 @@ export default function DealDetailPage() {
 
       {/* Tab content */}
       <div className="card">
-        {tab === "overview" && (
+        {tab === "analysis" && (
           <div>
-            {deal.investment_thesis && (
-              <div style={{ marginBottom: 16 }}>
-                <h3
+            {/* Notes / Investment Thesis */}
+            <div style={{ marginBottom: 20 }}>
+              <div className="flex-between" style={{ marginBottom: 8 }}>
+                <h3 className="section-label">Notes &amp; Analysis</h3>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  {notesSaved && (
+                    <span style={{ color: "var(--green)", fontSize: "0.78rem" }}>
+                      Saved
+                    </span>
+                  )}
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={handleSaveNotes}
+                    disabled={notesSaving}
+                  >
+                    {notesSaving ? "Saving…" : "Save Notes"}
+                  </button>
+                </div>
+              </div>
+              <textarea
+                className="form-textarea"
+                rows={6}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Add your investment thesis, analysis notes, comments..."
+                style={{ width: "100%", fontSize: "0.85rem" }}
+              />
+            </div>
+
+            {/* PDF upload */}
+            <div style={{ marginBottom: 16 }}>
+              <div className="flex-between" style={{ marginBottom: 8 }}>
+                <h3 className="section-label">Analysis Document</h3>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx,.doc,.txt,.md"
+                    onChange={handleUploadFile}
+                    style={{ display: "none" }}
+                  />
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                  >
+                    {uploading ? "Uploading…" : analysis?.analysis_file_path ? "Replace File" : "Upload PDF"}
+                  </button>
+                  {analysis?.analysis_file_path && (
+                    <a
+                      href={analysisFileUrl(id)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-sm"
+                    >
+                      Open in New Tab
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {analysis?.analysis_file_path ? (
+                <div className="pdf-viewer-wrap">
+                  <iframe
+                    src={analysisFileUrl(id)}
+                    title="Analysis document"
+                    className="pdf-viewer"
+                  />
+                </div>
+              ) : (
+                <div
+                  className="empty-state"
+                  style={{ padding: "32px 20px", border: "1px dashed var(--border)", borderRadius: "var(--radius-md)" }}
+                >
+                  <p>No analysis document uploaded. Click "Upload PDF" to add one.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Legacy: show investment thesis if it exists and notes are empty */}
+            {deal.investment_thesis && !notes && (
+              <div style={{ marginTop: 16 }}>
+                <h3 className="section-label">Investment Thesis (from deal)</h3>
+                <p
                   style={{
-                    fontSize: "0.78rem",
-                    textTransform: "uppercase",
-                    color: "var(--text-muted)",
-                    marginBottom: 6,
-                    letterSpacing: "0.04em",
+                    color: "var(--text-secondary)",
+                    whiteSpace: "pre-wrap",
+                    fontSize: "0.85rem",
                   }}
                 >
-                  Investment Thesis
-                </h3>
-                <p style={{ color: "var(--text-secondary)", whiteSpace: "pre-wrap" }}>
                   {deal.investment_thesis}
                 </p>
-              </div>
-            )}
-            {deal.notes && (
-              <div>
-                <h3
-                  style={{
-                    fontSize: "0.78rem",
-                    textTransform: "uppercase",
-                    color: "var(--text-muted)",
-                    marginBottom: 6,
-                    letterSpacing: "0.04em",
-                  }}
-                >
-                  Notes
-                </h3>
-                <p style={{ color: "var(--text-secondary)", whiteSpace: "pre-wrap" }}>
-                  {deal.notes}
-                </p>
-              </div>
-            )}
-            {!deal.investment_thesis && !deal.notes && (
-              <div className="text-muted" style={{ textAlign: "center", padding: 20 }}>
-                No investment thesis or notes yet. Click Edit to add.
               </div>
             )}
           </div>
@@ -342,7 +478,13 @@ export default function DealDetailPage() {
               <span className="text-muted" style={{ fontSize: "0.82rem" }}>
                 {research?.length ?? 0} items
                 {deal.target_cik && (
-                  <span style={{ marginLeft: 8, fontSize: "0.72rem", opacity: 0.7 }}>
+                  <span
+                    style={{
+                      marginLeft: 8,
+                      fontSize: "0.72rem",
+                      opacity: 0.7,
+                    }}
+                  >
                     CIK: {deal.target_cik}
                   </span>
                 )}

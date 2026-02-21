@@ -28,6 +28,26 @@ export async function saveAnalysis(
   return data;
 }
 
+export async function uploadAnalysisFile(
+  dealId: number,
+  file: File,
+): Promise<DealAnalysis> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<DealAnalysis>(
+    `/analysis/${dealId}/upload`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return data;
+}
+
+/** Returns the URL to view the analysis file inline (for iframe/embed). */
+export function analysisFileUrl(dealId: number): string {
+  const baseUrl = api.defaults.baseURL ?? "/api/v1";
+  return `${baseUrl}/analysis/${dealId}/file`;
+}
+
 export async function listPrompts(): Promise<CustomPrompt[]> {
   const { data } = await api.get<CustomPrompt[]>("/prompts");
   return data;

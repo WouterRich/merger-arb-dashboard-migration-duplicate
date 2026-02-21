@@ -6,27 +6,8 @@ import type {
   Deal,
 } from "../../types";
 import { Modal, StatusBadge } from "../common";
+import { DateInput, isoToDisplay, displayToIso } from "../common/DateInput";
 import { daysUntil, formatDate } from "../../utils/format";
-
-/* ── Date format helpers (MM/DD/YYYY <-> YYYY-MM-DD) ─────────── */
-
-function toDisplayDate(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const parts = iso.slice(0, 10).split("-");
-  if (parts.length !== 3) return iso;
-  return `${parts[1]}/${parts[2]}/${parts[0]}`;
-}
-
-function toIsoDate(display: string): string | null {
-  const match = display.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!match) return null;
-  const [, mm, dd, yyyy] = match;
-  const m = parseInt(mm, 10);
-  const d = parseInt(dd, 10);
-  const y = parseInt(yyyy, 10);
-  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return null;
-  return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
-}
 
 /* ── Calendar table (used in DealDetailPage) ──────────────────── */
 
@@ -92,7 +73,7 @@ export function CalendarView({ events, onDelete, onAdd }: CalendarViewProps) {
                 </td>
                 <td>
                   <strong style={{ color: "var(--accent)" }}>
-                    {evt.target_ticker || "\u2014"}
+                    {evt.target_ticker || "—"}
                   </strong>
                 </td>
                 <td>{evt.event_title}</td>
@@ -100,15 +81,15 @@ export function CalendarView({ events, onDelete, onAdd }: CalendarViewProps) {
                   {evt.event_type ? (
                     <StatusBadge status={evt.event_type} />
                   ) : (
-                    "\u2014"
+                    "—"
                   )}
                 </td>
                 <td className="text-muted">
                   {evt.description
                     ? evt.description.length > 60
-                      ? `${evt.description.slice(0, 60)}\u2026`
+                      ? `${evt.description.slice(0, 60)}…`
                       : evt.description
-                    : "\u2014"}
+                    : "—"}
                 </td>
                 <td>
                   <button
@@ -116,7 +97,7 @@ export function CalendarView({ events, onDelete, onAdd }: CalendarViewProps) {
                     onClick={() => onDelete(evt.id)}
                     title="Delete"
                   >
-                    \u2715
+                    ✕
                   </button>
                 </td>
               </tr>
@@ -151,7 +132,7 @@ export function EventForm({
     editEvent?.deal_id ?? deals[0]?.id ?? "",
   );
   const [dateDisplay, setDateDisplay] = useState(
-    toDisplayDate(editEvent?.event_date),
+    isoToDisplay(editEvent?.event_date),
   );
   const [eventTitle, setEventTitle] = useState(editEvent?.event_title ?? "");
   const [eventType, setEventType] = useState(editEvent?.event_type ?? "");
@@ -162,7 +143,7 @@ export function EventForm({
   const [dateError, setDateError] = useState<string | null>(null);
 
   async function handleSubmit() {
-    const isoDate = toIsoDate(dateDisplay);
+    const isoDate = displayToIso(dateDisplay);
     if (!isoDate) {
       setDateError("Enter date as MM/DD/YYYY");
       return;
@@ -205,7 +186,7 @@ export function EventForm({
             onClick={handleSubmit}
             disabled={saving}
           >
-            {saving ? "Saving\u2026" : isEdit ? "Save" : "Add"}
+            {saving ? "Saving…" : isEdit ? "Save" : "Add"}
           </button>
         </>
       }
@@ -218,7 +199,7 @@ export function EventForm({
           onChange={(e) => setDealId(Number(e.target.value))}
           disabled={isEdit}
         >
-          <option value="">Select deal\u2026</option>
+          <option value="">Select deal…</option>
           {deals.map((d) => (
             <option key={d.id} value={d.id}>
               {d.target_ticker || d.target_company}
@@ -229,21 +210,7 @@ export function EventForm({
       <div className="form-row" style={{ marginBottom: 12 }}>
         <div className="form-group">
           <label className="form-label">Date * (MM/DD/YYYY)</label>
-          <input
-            className="form-input"
-            type="text"
-            value={dateDisplay}
-            onChange={(e) => {
-              setDateDisplay(e.target.value);
-              setDateError(null);
-            }}
-            placeholder="MM/DD/YYYY"
-          />
-          {dateError && (
-            <span style={{ color: "var(--red)", fontSize: "0.72rem", marginTop: 2 }}>
-              {dateError}
-            </span>
-          )}
+          <DateInput value={dateDisplay} onChange={(v) => { setDateDisplay(v); setDateError(null); }} error={dateError} />
         </div>
         <div className="form-group">
           <label className="form-label">Type</label>
@@ -251,7 +218,7 @@ export function EventForm({
             className="form-input"
             value={eventType}
             onChange={(e) => setEventType(e.target.value)}
-            placeholder="deadline, hearing, vote\u2026"
+            placeholder="deadline, hearing, vote…"
           />
         </div>
       </div>
