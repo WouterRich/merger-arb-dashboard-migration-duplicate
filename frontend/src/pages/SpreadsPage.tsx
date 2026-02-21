@@ -5,6 +5,7 @@ import {
   upsertSpreadTerms,
   quickUpdateTerms,
   getSpreadTerms,
+  submitPrices,
   getFundSettings,
   listFundRates,
   updateFundSettings,
@@ -50,6 +51,19 @@ export default function SpreadsPage() {
     value: string | null,
   ) {
     await quickUpdateTerms(dealId, field, value);
+    refetch();
+  }
+
+  async function handlePriceSubmit(
+    dealId: number,
+    targetPx: number | null,
+    acquirerPx: number | null,
+  ) {
+    await submitPrices(dealId, {
+      target_price: targetPx,
+      acquirer_price: acquirerPx,
+      source: "manual",
+    });
     refetch();
   }
 
@@ -103,6 +117,8 @@ export default function SpreadsPage() {
                   spreads={overview.spreads ?? []}
                   totals={overview.totals ?? { gain_eur: 0, risk_eur: 0, count: 0, avg_ann_net: null }}
                   onQuickEdit={handleQuickEdit}
+                  onPriceSubmit={handlePriceSubmit}
+                  onEditTerms={openTermsEdit}
                 />
               </div>
 

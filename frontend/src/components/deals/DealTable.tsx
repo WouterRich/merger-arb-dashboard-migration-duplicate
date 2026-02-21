@@ -1,8 +1,8 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Deal, DealUpdate } from "../../types";
 import { StatusBadge } from "../common";
-import { formatDate, formatNumber, humanize } from "../../utils/format";
+import { formatDate, formatNumber, humanize, regionColor } from "../../utils/format";
 
 /* ── Auto-format for inline date editing ─────────────────────── */
 function autoFormatDate(raw: string): string {
@@ -15,19 +15,10 @@ function autoFormatDate(raw: string): string {
 /* ── Sort helpers ──────────────────────────────────────────────── */
 
 type SortKey =
-  | "status"
-  | "target_ticker"
-  | "target_company"
-  | "acquirer_company"
-  | "region"
-  | "deal_currency"
-  | "deal_type"
-  | "deal_price"
-  | "announcement_date"
-  | "expected_close_date"
-  | "spread_on_break"
-  | "research_count"
-  | "regulatory_count";
+  | "status" | "target_ticker" | "target_company" | "acquirer_company"
+  | "region" | "deal_currency" | "deal_type" | "deal_price"
+  | "announcement_date" | "expected_close_date" | "spread_on_break"
+  | "research_count" | "regulatory_count";
 
 type SortDir = "asc" | "desc";
 
@@ -55,6 +46,75 @@ function displayToIso(display: string): string | null {
   if (!m) return null;
   const [, mm, dd, yyyy] = m;
   return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+}
+
+/* ── Multi-select filter dropdown ────────────────────────────── */
+
+interface FilterDropdownProps {
+  label: string;
+  options: string[];
+  selected: Set<string>;
+  onChange: (next: Set<string>) => void;
+}
+
+function FilterDropdown({ label, options, selected, onChange }: FilterDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  const allSelected = selected.size === options.length;
+  const noneSelected = selected.size === 0;
+
+  function toggleAll() {
+    onChange(allSelected ? new Set() : new Set(options));
+  }
+
+  function toggle(val: string) {
+    const next = new Set(selected);
+    if (next.has(val)) next.delete(val);
+    else next.add(val);
+    onChange(next);
+  }
+
+  const filterActive = !allSelected;
+
+  return (
+    <div className="filter-dropdown" ref={ref}>
+      <button
+        className={`filter-btn${filterActive ? " filter-btn--active" : ""}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {label}
+        <span className="filter-arrow">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <div className="filter-menu">
+          <label className="filter-option filter-option--toggle" onClick={toggleAll}>
+            <span className={`filter-check${allSelected ? " checked" : noneSelected ? "" : " partial"}`}>
+              {allSelected ? "✔" : noneSelected ? "" : "–"}
+            </span>
+            <span>{allSelected ? "None" : "All"}</span>
+          </label>
+          <div className="filter-divider" />
+          {options.map((opt) => (
+            <label key={opt} className="filter-option" onClick={() => toggle(opt)}>
+              <span className={`filter-check${selected.has(opt) ? " checked" : ""}`}>
+                {selected.has(opt) ? "✔" : ""}
+              </span>
+              <span>{opt}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /* ── Props ─────────────────────────────────────────────────────── */
@@ -89,6 +149,39 @@ export default function DealTable({
   } | null>(null);
   const [editValue, setEditValue] = useState("");
 
+  /* ── Extract unique values for filters ─────────────────────── */
+  const uniqueTickers = useMemo(() =>
+    [...new Set(deals.map((d) => d.target_ticker || "—"))].sort(), [deals]);
+  const uniqueStatuses = useMemo(() =>
+    [...new Set(deals.map((d) => d.status || "—"))].sort(), [deals]);
+  const uniqueTypes = useMemo(() =>
+    [...new Set(deals.map((d) => humanize(d.deal_type)))].sort(), [deals]);
+  const uniqueRegions = useMemo(() =>
+    [...new Set(deals.map((d) => d.region || "—"))].sort(), [deals]);
+
+  /* ── Filter state ──────────────────────────────────────────── */
+  const [filterTicker, setFilterTicker] = useState<Set<string>>(() => new Set(uniqueTickers));
+  const [filterStatus, setFilterStatus] = useState<Set<string>>(() => {
+    const active = uniqueStatuses.filter((s) => s.toLowerCase() === "active");
+    return new Set(active.length > 0 ? active : uniqueStatuses);
+  });
+  const [filterType, setFilterType] = useState<Set<string>>(() => new Set(uniqueTypes));
+  const [filterRegion, setFilterRegion] = useState<Set<string>>(() => new Set(uniqueRegions));
+
+  // Add new options when data changes
+  useEffect(() => { setFilterTicker((prev) => { const next = new Set(prev); uniqueTickers.forEach(v => { if (!prev.has(v)) next.add(v); }); return next; }); }, [uniqueTickers]);
+  useEffect(() => { setFilterType((prev) => { const next = new Set(prev); uniqueTypes.forEach(v => { if (!prev.has(v)) next.add(v); }); return next; }); }, [uniqueTypes]);
+  useEffect(() => { setFilterRegion((prev) => { const next = new Set(prev); uniqueRegions.forEach(v => { if (!prev.has(v)) next.add(v); }); return next; }); }, [uniqueRegions]);
+
+  /* ── Filter + sort ─────────────────────────────────────────── */
+  const filtered = useMemo(() =>
+    deals.filter((d) =>
+      filterTicker.has(d.target_ticker || "—") &&
+      filterStatus.has(d.status || "—") &&
+      filterType.has(humanize(d.deal_type)) &&
+      filterRegion.has(d.region || "—")
+    ), [deals, filterTicker, filterStatus, filterType, filterRegion]);
+
   const handleSort = useCallback(
     (key: SortKey) => {
       if (sortKey === key) {
@@ -102,7 +195,7 @@ export default function DealTable({
   );
 
   const sorted = useMemo(() => {
-    const arr = [...deals];
+    const arr = [...filtered];
     arr.sort((a, b) => {
       let av: unknown;
       let bv: unknown;
@@ -119,7 +212,7 @@ export default function DealTable({
       return compare(av, bv, sortDir);
     });
     return arr;
-  }, [deals, sortKey, sortDir, researchCounts, regulatoryCounts]);
+  }, [filtered, sortKey, sortDir, researchCounts, regulatoryCounts]);
 
   /* Inline edit handlers */
   function startEdit(
@@ -165,7 +258,7 @@ export default function DealTable({
 
   /* Sort indicator */
   function SortIndicator({ col }: { col: SortKey }) {
-    if (sortKey !== col) return <span className="sort-icon sort-icon--idle">{"↕"}</span>;
+    if (sortKey !== col) return <span className="sort-icon sort-icon--idle">{"⇅"}</span>;
     return <span className="sort-icon">{sortDir === "asc" ? "↑" : "↓"}</span>;
   }
 
@@ -178,188 +271,188 @@ export default function DealTable({
   }
 
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th className="sortable" onClick={() => handleSort("status")}>
-              Status <SortIndicator col="status" />
-            </th>
-            <th className="sortable" onClick={() => handleSort("target_ticker")}>
-              Ticker <SortIndicator col="target_ticker" />
-            </th>
-            <th className="sortable" onClick={() => handleSort("target_company")}>
-              Target <SortIndicator col="target_company" />
-            </th>
-            <th className="sortable" onClick={() => handleSort("acquirer_company")}>
-              Acquirer <SortIndicator col="acquirer_company" />
-            </th>
-            <th className="sortable" onClick={() => handleSort("region")}>
-              Region <SortIndicator col="region" />
-            </th>
-            <th className="sortable" onClick={() => handleSort("deal_type")}>
-              Type <SortIndicator col="deal_type" />
-            </th>
-            <th className="sortable" onClick={() => handleSort("deal_currency")}>
-              CCY <SortIndicator col="deal_currency" />
-            </th>
-            <th className="sortable num" onClick={() => handleSort("deal_price")}>
-              Offer <SortIndicator col="deal_price" />
-            </th>
-            <th className="sortable" onClick={() => handleSort("announcement_date")}>
-              Announced <SortIndicator col="announcement_date" />
-            </th>
-            <th className="sortable" onClick={() => handleSort("expected_close_date")}>
-              Exp. Close <SortIndicator col="expected_close_date" />
-            </th>
-            <th className="sortable num" onClick={() => handleSort("spread_on_break")}>
-              Spread/Break <SortIndicator col="spread_on_break" />
-            </th>
-            <th className="sortable num" onClick={() => handleSort("research_count")}>
-              Research <SortIndicator col="research_count" />
-            </th>
-            <th className="sortable num" onClick={() => handleSort("regulatory_count")}>
-              Regulatory <SortIndicator col="regulatory_count" />
-            </th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((deal) => {
-            const rc = researchCounts.get(deal.id) ?? 0;
-            const regc = regulatoryCounts.get(deal.id) ?? 0;
-            const isEditingClose =
-              editingCell?.dealId === deal.id &&
-              editingCell.field === "expected_close_date";
-            const isEditingBreak =
-              editingCell?.dealId === deal.id &&
-              editingCell.field === "spread_on_break";
+    <div>
+      {/* ── Filter bar ────────────────────────────────────────── */}
+      <div className="filter-bar">
+        <FilterDropdown label="Ticker" options={uniqueTickers} selected={filterTicker} onChange={setFilterTicker} />
+        <FilterDropdown label="Status" options={uniqueStatuses} selected={filterStatus} onChange={setFilterStatus} />
+        <FilterDropdown label="Type" options={uniqueTypes} selected={filterType} onChange={setFilterType} />
+        <FilterDropdown label="Region" options={uniqueRegions} selected={filterRegion} onChange={setFilterRegion} />
+      </div>
 
-            return (
-              <tr key={deal.id}>
-                <td>
-                  <StatusBadge status={deal.status} />
-                </td>
-                <td>
-                  <strong
-                    style={{ color: "var(--accent)", cursor: "pointer" }}
-                    onClick={() => navigate(`/deals/${deal.id}`, { state: { tab: "analysis" } })}
-                  >
-                    {deal.target_ticker || "—"}
-                  </strong>
-                </td>
-                <td>{deal.target_company}</td>
-                <td>{deal.acquirer_company || "—"}</td>
-                <td>
-                  <span className="badge" style={{ background: "var(--accent-dim)", color: "var(--accent)" }}>
-                    {deal.region}
-                  </span>
-                </td>
-                <td>{humanize(deal.deal_type)}</td>
-                <td>{deal.deal_currency}</td>
-                <td className="num">{formatNumber(deal.deal_price, 2)}</td>
-                <td>{formatDate(deal.announcement_date)}</td>
-
-                {/* Inline-editable: Expected Close */}
-                <td
-                  className="editable-cell"
-                  onDoubleClick={() =>
-                    startEdit(deal.id, "expected_close_date", deal.expected_close_date)
-                  }
-                >
-                  {isEditingClose ? (
-                    <input
-                      className="inline-input"
-                      value={editValue}
-                      onChange={(e) => setEditValue(autoFormatDate(e.target.value))}
-                      onBlur={commitEdit}
-                      onKeyDown={handleKeyDown}
-                      placeholder="MM/DD/YYYY"
-                      maxLength={10}
-                      autoFocus
-                    />
-                  ) : (
-                    <span className="editable-value" title="Double-click to edit">
-                      {formatDate(deal.expected_close_date)}
-                    </span>
-                  )}
-                </td>
-
-                {/* Inline-editable: Spread/Break */}
-                <td
-                  className="num editable-cell"
-                  onDoubleClick={() =>
-                    startEdit(deal.id, "spread_on_break", deal.spread_on_break)
-                  }
-                >
-                  {isEditingBreak ? (
-                    <input
-                      className="inline-input inline-input--num"
-                      type="number"
-                      step="0.01"
-                      value={editValue}
-                      onChange={(e) => setEditValue(e.target.value)}
-                      onBlur={commitEdit}
-                      onKeyDown={handleKeyDown}
-                      autoFocus
-                    />
-                  ) : (
-                    <span className="editable-value" title="Double-click to edit">
-                      {formatNumber(deal.spread_on_break, 1)}
-                    </span>
-                  )}
-                </td>
-
-                <td className="num">{rc}</td>
-                <td className="num">{regc}</td>
-
-                {/* Actions */}
-                <td className="actions-cell">
-                  <button
-                    className="btn-action btn-action--primary"
-                    onClick={() => navigate(`/deals/${deal.id}`, { state: { tab: "research" } })}
-                  >
-                    Research
-                  </button>
-                  <button
-                    className="btn-action"
-                    onClick={() => navigate(`/deals/${deal.id}`, { state: { tab: "analysis" } })}
-                  >
-                    Analysis
-                  </button>
-                  <button
-                    className="btn-action"
-                    onClick={() => {
-                      const baseUrl = "/api/v1";
-                      window.open(`${baseUrl}/export/${deal.id}`, "_blank");
-                    }}
-                  >
-                    Export
-                  </button>
-                  <button
-                    className="btn-action"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEdit(deal);
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="btn-action btn-action--danger"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete(deal.id);
-                    }}
-                  >
-                    Del
-                  </button>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th className="sortable" onClick={() => handleSort("status")}>
+                Status <SortIndicator col="status" />
+              </th>
+              <th className="sortable" onClick={() => handleSort("target_ticker")}>
+                Ticker <SortIndicator col="target_ticker" />
+              </th>
+              <th className="sortable" onClick={() => handleSort("target_company")}>
+                Target <SortIndicator col="target_company" />
+              </th>
+              <th className="sortable" onClick={() => handleSort("acquirer_company")}>
+                Acquirer <SortIndicator col="acquirer_company" />
+              </th>
+              <th className="sortable" onClick={() => handleSort("region")}>
+                Region <SortIndicator col="region" />
+              </th>
+              <th className="sortable" onClick={() => handleSort("deal_type")}>
+                Type <SortIndicator col="deal_type" />
+              </th>
+              <th className="sortable" onClick={() => handleSort("deal_currency")}>
+                CCY <SortIndicator col="deal_currency" />
+              </th>
+              <th className="sortable num" onClick={() => handleSort("deal_price")}>
+                Offer <SortIndicator col="deal_price" />
+              </th>
+              <th className="sortable" onClick={() => handleSort("announcement_date")}>
+                Announced <SortIndicator col="announcement_date" />
+              </th>
+              <th className="sortable" onClick={() => handleSort("expected_close_date")}>
+                Exp. Close <SortIndicator col="expected_close_date" />
+              </th>
+              <th className="sortable num" onClick={() => handleSort("spread_on_break")}>
+                Spread/Break <SortIndicator col="spread_on_break" />
+              </th>
+              <th className="sortable num" onClick={() => handleSort("research_count")}>
+                Research <SortIndicator col="research_count" />
+              </th>
+              <th className="sortable num" onClick={() => handleSort("regulatory_count")}>
+                Regulatory <SortIndicator col="regulatory_count" />
+              </th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.length === 0 ? (
+              <tr>
+                <td colSpan={14} style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)" }}>
+                  No deals match the current filters.
                 </td>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            ) : sorted.map((deal) => {
+              const rc = researchCounts.get(deal.id) ?? 0;
+              const regc = regulatoryCounts.get(deal.id) ?? 0;
+              const isEditingClose =
+                editingCell?.dealId === deal.id &&
+                editingCell.field === "expected_close_date";
+              const isEditingBreak =
+                editingCell?.dealId === deal.id &&
+                editingCell.field === "spread_on_break";
+
+              const regClr = regionColor(deal.region);
+
+              return (
+                <tr key={deal.id}>
+                  <td>
+                    <StatusBadge status={deal.status} />
+                  </td>
+                  <td>
+                    <strong className="ticker-link"
+                      onClick={() => navigate(`/deals/${deal.id}`, { state: { tab: "analysis" } })}>
+                      {deal.target_ticker || "—"}
+                    </strong>
+                  </td>
+                  <td>{deal.target_company}</td>
+                  <td>{deal.acquirer_company || "—"}</td>
+                  <td>
+                    <span className="badge" style={{
+                      color: regClr,
+                      background: `color-mix(in srgb, ${regClr} 14%, transparent)`,
+                    }}>
+                      {deal.region}
+                    </span>
+                  </td>
+                  <td>{humanize(deal.deal_type)}</td>
+                  <td>{deal.deal_currency}</td>
+                  <td className="num">{formatNumber(deal.deal_price, 2)}</td>
+                  <td>{formatDate(deal.announcement_date)}</td>
+
+                  {/* Inline-editable: Expected Close */}
+                  <td
+                    className="editable-cell"
+                    onDoubleClick={() =>
+                      startEdit(deal.id, "expected_close_date", deal.expected_close_date)
+                    }
+                  >
+                    {isEditingClose ? (
+                      <input
+                        className="inline-input"
+                        value={editValue}
+                        onChange={(e) => setEditValue(autoFormatDate(e.target.value))}
+                        onBlur={commitEdit}
+                        onKeyDown={handleKeyDown}
+                        placeholder="MM/DD/YYYY"
+                        maxLength={10}
+                        autoFocus
+                      />
+                    ) : (
+                      <span className="editable-value" title="Double-click to edit">
+                        {formatDate(deal.expected_close_date)}
+                      </span>
+                    )}
+                  </td>
+
+                  {/* Inline-editable: Spread/Break */}
+                  <td
+                    className="num editable-cell"
+                    onDoubleClick={() =>
+                      startEdit(deal.id, "spread_on_break", deal.spread_on_break)
+                    }
+                  >
+                    {isEditingBreak ? (
+                      <input
+                        className="inline-input inline-input--num"
+                        type="number"
+                        step="0.01"
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={commitEdit}
+                        onKeyDown={handleKeyDown}
+                        autoFocus
+                      />
+                    ) : (
+                      <span className="editable-value" title="Double-click to edit">
+                        {formatNumber(deal.spread_on_break, 2)}
+                      </span>
+                    )}
+                  </td>
+
+                  <td className="num">{rc}</td>
+                  <td className="num">{regc}</td>
+
+                  {/* Actions */}
+                  <td className="actions-cell">
+                    <button className="btn-action btn-action--primary"
+                      onClick={() => navigate(`/deals/${deal.id}`, { state: { tab: "research" } })}>
+                      Research
+                    </button>
+                    <button className="btn-action"
+                      onClick={() => navigate(`/deals/${deal.id}`, { state: { tab: "analysis" } })}>
+                      Analysis
+                    </button>
+                    <button className="btn-action"
+                      onClick={() => { window.open(`/api/v1/export/${deal.id}`, "_blank"); }}>
+                      Export
+                    </button>
+                    <button className="btn-action"
+                      onClick={(e) => { e.stopPropagation(); onEdit(deal); }}>
+                      Edit
+                    </button>
+                    <button className="btn-action btn-action--danger"
+                      onClick={(e) => { e.stopPropagation(); onDelete(deal.id); }}>
+                      Del
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -92,6 +92,41 @@ def _upsert_prices(
     return new_price
 
 
+# ── Debug endpoint ───────────────────────────────────────────────
+
+
+@router.get("/debug")
+def spreads_debug(
+    session: Session = Depends(get_session),
+) -> dict:
+    """Return raw deal data for debugging missing fields."""
+    statement = (
+        select(Deal, SpreadTerms)
+        .join(SpreadTerms, SpreadTerms.deal_id == Deal.id)
+        .where(Deal.status == "active")
+    )
+    rows = session.exec(statement).all()
+    result = []
+    for deal, terms in rows:
+        result.append({
+            "deal_id": deal.id,
+            "target_ticker": deal.target_ticker,
+            "status": deal.status,
+            "region": deal.region,
+            "deal_currency": deal.deal_currency,
+            "spread_on_break": deal.spread_on_break,
+            "announcement_date": str(deal.announcement_date) if deal.announcement_date else None,
+            "expected_close_date": str(deal.expected_close_date) if deal.expected_close_date else None,
+            "deal_type": deal.deal_type,
+            "terms_id": terms.id,
+            "cash_terms": terms.cash_terms,
+            "stock_terms": terms.stock_terms,
+            "override_target": terms.price_override_target,
+            "override_acquirer": terms.price_override_acquirer,
+        })
+    return {"deals": result, "count": len(result)}
+
+
 # ── Spreads overview (computed) ──────────────────────────────────
 
 
@@ -130,8 +165,30 @@ def spreads_overview(
     weighted_ann_net = 0.0
     weight_sum = 0.0
 
+    # Accumulators for simple averages (across deals with computed spreads)
+    sum_gross_pct = 0.0
+    sum_ann_gross = 0.0
+    sum_net_pct = 0.0
+    sum_ann_net_simple = 0.0
+    sum_impl_prob = 0.0
+    sum_days = 0.0
+    n_gross_pct = 0
+    n_ann_gross = 0
+    n_net_pct = 0
+    n_ann_net_simple = 0
+    n_impl_prob = 0
+    n_days = 0
+
     for deal, terms in rows:
         prices = _get_latest_prices(session, deal.id)
+
+        # Log deal fields for debugging
+        logger.info(
+            "Spread row deal=%d ticker=%s status=%r region=%r ccy=%r break=%r ann=%r exp=%r",
+            deal.id, deal.target_ticker, deal.status, deal.region,
+            deal.deal_currency, deal.spread_on_break,
+            deal.announcement_date, deal.expected_close_date,
+        )
 
         # Determine effective prices (market or override)
         target_px = prices.target_price if prices else None
@@ -154,6 +211,12 @@ def spreads_overview(
             target_ticker=deal.target_ticker,
             deal_type=deal.deal_type,
             acquirer_ticker=terms.acquirer_ticker or deal.acquirer_ticker,
+            status=deal.status,
+            region=deal.region,
+            deal_currency=deal.deal_currency,
+            announcement_date=deal.announcement_date,
+            expected_close_date=deal.expected_close_date,
+            spread_on_break=deal.spread_on_break,
             target_px=target_px,
             acquirer_px=acquirer_px,
             px_date=px_date,
@@ -191,11 +254,37 @@ def spreads_overview(
                 weighted_ann_net += calc.ann_net * abs(calc.gain_eur)
                 weight_sum += abs(calc.gain_eur)
 
+            # Simple averages
+            if calc.gross_pct is not None:
+                sum_gross_pct += calc.gross_pct
+                n_gross_pct += 1
+            if calc.ann_gross is not None:
+                sum_ann_gross += calc.ann_gross
+                n_ann_gross += 1
+            if calc.net_pct is not None:
+                sum_net_pct += calc.net_pct
+                n_net_pct += 1
+            if calc.ann_net is not None:
+                sum_ann_net_simple += calc.ann_net
+                n_ann_net_simple += 1
+            if calc.impl_prob is not None:
+                sum_impl_prob += calc.impl_prob
+                n_impl_prob += 1
+            if calc.days is not None:
+                sum_days += calc.days
+                n_days += 1
+
         spreads.append(row_data)
 
     avg_ann_net = round(weighted_ann_net / weight_sum, 2) if weight_sum > 0 else None
 
     logger.info("Spreads overview: %d deals computed, total gain=%.2f EUR", totals_count, totals_gain)
+    logger.info(
+        "Totals: avg_gross=%.2f(%d) avg_ann_gross=%.2f(%d) avg_net=%.2f(%d) avg_impl=%.1f(%d) avg_days=%.0f(%d)",
+        sum_gross_pct, n_gross_pct, sum_ann_gross, n_ann_gross,
+        sum_net_pct, n_net_pct, sum_impl_prob, n_impl_prob,
+        sum_days, n_days,
+    )
 
     return SpreadsOverviewResponse(
         spreads=spreads,
@@ -203,7 +292,12 @@ def spreads_overview(
             gain_eur=round(totals_gain, 2),
             risk_eur=round(totals_risk, 2),
             count=totals_count,
+            avg_gross_pct=round(sum_gross_pct / n_gross_pct, 2) if n_gross_pct else None,
+            avg_ann_gross=round(sum_ann_gross / n_ann_gross, 2) if n_ann_gross else None,
+            avg_net_pct=round(sum_net_pct / n_net_pct, 2) if n_net_pct else None,
             avg_ann_net=avg_ann_net,
+            avg_impl_prob=round(sum_impl_prob / n_impl_prob, 1) if n_impl_prob else None,
+            avg_days=round(sum_days / n_days, 0) if n_days else None,
         ),
         deals_without_terms=deals_without_terms,
     )
@@ -293,7 +387,11 @@ def quick_update_terms(
     parsed_float = _safe_float(value)
 
     if field == "expected_close_date" and value:
-        deal.expected_close_date = value  # type: ignore[assignment]
+        from datetime import datetime as _dt
+        try:
+            deal.expected_close_date = _dt.strptime(value[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            raise ValidationError(f"Invalid date format: {value}")
         session.add(deal)
     elif field == "spread_on_break" and parsed_float is not None:
         deal.spread_on_break = parsed_float

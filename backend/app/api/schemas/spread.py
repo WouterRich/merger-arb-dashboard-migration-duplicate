@@ -180,6 +180,12 @@ class SpreadRowResponse(BaseModel):
     target_ticker: str | None
     deal_type: str
     acquirer_ticker: str | None
+    status: str | None
+    region: str | None
+    deal_currency: str | None
+    announcement_date: date | None
+    expected_close_date: date | None
+    spread_on_break: float | None
     target_px: float | None
     acquirer_px: float | None
     px_date: date | None
@@ -216,7 +222,12 @@ class SpreadsTotalsResponse(BaseModel):
     gain_eur: float
     risk_eur: float
     count: int
+    avg_gross_pct: float | None
+    avg_ann_gross: float | None
+    avg_net_pct: float | None
     avg_ann_net: float | None
+    avg_impl_prob: float | None
+    avg_days: float | None
 
 
 class SpreadsOverviewResponse(BaseModel):

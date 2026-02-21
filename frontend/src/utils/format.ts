@@ -74,6 +74,24 @@ export function spreadColor(value: number | null | undefined): string {
   return "var(--text-primary)";
 }
 
+/** Region badge colour. */
+export function regionColor(region: string | null | undefined): string {
+  switch ((region || "").toUpperCase()) {
+    case "NA":
+      return "#3b7dd8"; // blue
+    case "EU":
+      return "#2ea86f"; // green
+    case "APAC":
+      return "#e8760b"; // orange
+    case "LATAM":
+      return "#8b5cf6"; // purple
+    case "MEA":
+      return "#c99a2e"; // gold
+    default:
+      return "var(--text-muted)";
+  }
+}
+
 /** Status / event-type badge colour. */
 export function statusColor(status: string): string {
   switch (status.toLowerCase()) {

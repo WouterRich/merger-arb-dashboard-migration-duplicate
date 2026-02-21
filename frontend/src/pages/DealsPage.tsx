@@ -7,7 +7,6 @@ import {
   deleteDeal,
 } from "../api/deals";
 import { listRegulatoryFilings } from "../api/regulatory";
-import { listCalendarEvents } from "../api/calendar";
 import DealTable from "../components/deals/DealTable";
 import DealForm from "../components/deals/DealForm";
 import {
@@ -27,8 +26,6 @@ import api from "../api/client";
 /* ── Page ──────────────────────────────────────────────────────── */
 
 export default function DealsPage() {
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  const [regionFilter, setRegionFilter] = useState<string>("");
   const [showForm, setShowForm] = useState(false);
   const [editDeal, setEditDeal] = useState<Deal | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
@@ -38,13 +35,10 @@ export default function DealsPage() {
     new Map(),
   );
 
+  /* Fetch ALL deals — filtering is done client-side in DealTable */
   const { data, loading, error, refetch } = useApi<DealListResponse>(
-    () =>
-      listDeals({
-        status: statusFilter || undefined,
-        region: regionFilter || undefined,
-      }),
-    [statusFilter, regionFilter],
+    () => listDeals(),
+    [],
   );
 
   /* Regulatory counts — fetch all filings once, count by deal_id */
@@ -115,34 +109,9 @@ export default function DealsPage() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Deals</h1>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <select
-            className="form-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ width: 130 }}
-          >
-            <option value="">All Status</option>
-            <option value="active">Active</option>
-            <option value="closed">Closed</option>
-            <option value="terminated">Terminated</option>
-            <option value="pending">Pending</option>
-          </select>
-          <select
-            className="form-select"
-            value={regionFilter}
-            onChange={(e) => setRegionFilter(e.target.value)}
-            style={{ width: 110 }}
-          >
-            <option value="">All Regions</option>
-            <option value="NA">NA</option>
-            <option value="EU">EU</option>
-            <option value="APAC">APAC</option>
-          </select>
-          <button className="btn btn-primary" onClick={() => setShowForm(true)}>
-            + New Deal
-          </button>
-        </div>
+        <button className="btn btn-primary" onClick={() => setShowForm(true)}>
+          + New Deal
+        </button>
       </div>
 
       {error && <ErrorAlert message={error} />}
