@@ -141,9 +141,27 @@ def compute_spreads(
     # Borrow cost (stored as percentage, e.g. 0.50 = 0.50%)
     borrow_rate = (terms.borrow_cost_ann or 0.0) / 100
 
-    # Funding + borrow cost
-    funding_cost = target_px * funding_rate * (days / 365) if days else 0.0
-    borrow_cost = target_px * borrow_rate * (days / 365) if days else 0.0
+    # ── Funding & borrow depend on deal type ──────────────────────
+    #
+    # Cash deal:  long target only → fund full exposure, no borrow
+    # Stock deal: long target + short acquirer → netted, no funding; borrow on short
+    # Combo deal: long target + short acquirer (stock part) → fund cash portion; borrow on short
+    #
+    stock_value_per_share = (terms.stock_terms or 0.0) * (acquirer_px or 0.0)
+
+    if deal_type == "cash":
+        # Fund the entire long position
+        funding_cost = target_px * funding_rate * (days / 365) if days else 0.0
+        borrow_cost = 0.0
+    elif deal_type == "stock":
+        # Long/short fully netted — no funding; pay borrow on short leg
+        funding_cost = 0.0
+        borrow_cost = stock_value_per_share * borrow_rate * (days / 365) if days else 0.0
+    else:
+        # Combo: fund the cash exposure only; borrow on the short (stock) leg
+        cash_exposure = terms.cash_terms or 0.0
+        funding_cost = cash_exposure * funding_rate * (days / 365) if days else 0.0
+        borrow_cost = stock_value_per_share * borrow_rate * (days / 365) if days else 0.0
 
     # Target dividends (net of WHT)
     wht_target = rates_map.get(("withholding_tax", iso_target)) or 0.0
@@ -188,20 +206,37 @@ def compute_spreads(
     net_pct = net_spread / target_px
     ann_net = net_pct * (365 / days) if days else None
 
-    # Downside
-    downside = (target_px - break_price) if break_price is not None else None
+    # ── Downside ───────────────────────────────────────────────────
+    #
+    # Cash deal:  break = price level target trades at if deal breaks
+    #             downside = break_price - target_px (negative = loss)
+    #
+    # Stock/combo deal: break = gross spread level at which target/acquirer
+    #                   ratio will trade if the deal breaks
+    #                   downside = gross_spread - break_spread (negative = loss)
+    #
+    downside: float | None = None
+    if break_price is not None:
+        if deal_type == "cash":
+            downside = break_price - target_px
+        else:
+            # break_price stores the break spread level; gross_spread is current
+            downside = gross_spread - break_price
     down_pct = downside / target_px if downside is not None and target_px else None
 
-    # Implied probability: P = 1 - (gross / (gross + |downside|))
+    # Implied probability: P = 1 - net_spread / (net_spread + |downside|)
     impl_prob: float | None = None
-    if downside is not None and (gross_spread + abs(downside)) != 0:
-        impl_prob = 1 - (gross_spread / (gross_spread + abs(downside)))
+    if downside is not None and net_spread is not None:
+        denom = net_spread + abs(downside)
+        if denom != 0:
+            impl_prob = 1 - (net_spread / denom)
 
     # Position sizing
+    # risk_per_deal is in EUR; downside is in local currency → convert via fx_rate
     risk_per_deal = fund_settings.risk_per_deal or 0.0
     max_shares = 0
     if downside and abs(downside) > 0 and fx_rate > 0:
-        downside_eur = abs(downside) * fx_rate
+        downside_eur = abs(downside) * fx_rate  # per-share loss in EUR
         max_shares = int(risk_per_deal / downside_eur) if downside_eur > 0 else 0
 
     scaling_factor = (terms.scaling or 100) / 100

@@ -99,8 +99,6 @@ export function statusColor(status: string): string {
     case "active":
       return "var(--green)";
     case "closed":
-    case "approved":
-    case "cleared":
       return "var(--blue)";
     case "terminated":
     case "blocked":
@@ -108,14 +106,25 @@ export function statusColor(status: string): string {
     case "pending":
     case "pre_filing":
     case "phase_1":
+    case "filed":
       return "var(--yellow)";
     case "phase_2":
       return "var(--orange)";
+    case "completed":
+    case "approved":
+    case "approved_with_remedies":
+    case "cleared":
+      return "var(--green)";
+    case "withdrawn":
+      return "var(--text-muted)";
     // Calendar event types (matches grid badge colors)
     case "regulatory":
     case "regulatory_filing":
     case "regulatory_deadline":
+    case "regulatory_decision":
       return "#e8760b";
+    case "regulatory_deadline_past":
+      return "var(--text-muted)";
     case "deadline":
       return "#d44040";
     case "filing":
@@ -144,6 +153,32 @@ export function humanize(str: string): string {
   return str
     .replace(/_/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Regulatory authority badge colour. */
+export function authorityColor(authority: string): string {
+  switch (authority) {
+    case "FTC/DOJ":
+      return "#3b7dd8";   // blue
+    case "EC":
+      return "#2ea86f";   // green
+    case "CMA":
+      return "#e8760b";   // orange
+    case "ACCC":
+      return "#c99a2e";   // gold
+    case "JFTC":
+      return "#dc2626";   // red
+    case "SAMR":
+      return "#d44040";   // crimson
+    case "Competition Bureau":
+      return "#8b5cf6";   // purple
+    case "CADE":
+      return "#0d9488";   // teal
+    case "KFTC":
+      return "#6366f1";   // indigo
+    default:
+      return "var(--text-muted)";
+  }
 }
 
 

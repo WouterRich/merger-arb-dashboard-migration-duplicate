@@ -84,25 +84,49 @@ export interface RegulatoryFiling {
 
 export interface RegulatoryFilingCreate {
   deal_id: number;
-  jurisdiction: string;
   authority: string;
+  phase?: string | null;
+  filing_date?: string | null;
+  phase_start_date?: string | null;
+  deadline_override?: string | null;
   case_number?: string | null;
   case_url?: string | null;
-  filing_date?: string | null;
-  phase?: string | null;
-  phase_start_date?: string | null;
-  statutory_deadline?: string | null;
-  deadline_is_manual?: boolean;
-  status?: string;
   decision_date?: string | null;
-  outcome?: string;
   notes?: string | null;
-  phase_history?: string | null;
 }
 
-export type RegulatoryFilingUpdate = Partial<
-  Omit<RegulatoryFilingCreate, "deal_id">
->;
+export interface RegulatoryFilingUpdate {
+  phase?: string | null;
+  phase_start_date?: string | null;
+  deadline_override?: string | null;
+  case_number?: string | null;
+  case_url?: string | null;
+  decision_date?: string | null;
+  notes?: string | null;
+}
+
+export interface PhaseHistoryEntry {
+  phase: string;
+  start_date: string | null;
+  end_date: string | null;
+  deadline: string | null;
+  outcome: string | null;
+}
+
+export interface PhasePreset {
+  key: string;
+  label: string;
+  days: number | null;
+  working_days: boolean;
+  terminal: boolean;
+}
+
+export interface JurisdictionPreset {
+  authority: string;
+  jurisdiction: string;
+  description: string;
+  phases: PhasePreset[];
+}
 
 export interface DealAnalysis {
   id: number;

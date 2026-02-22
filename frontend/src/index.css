@@ -965,3 +965,583 @@ th.sortable:hover {
   opacity: 1;
   text-decoration: underline;
 }
+
+/* ── Regulatory page layout ─────────────────────────────────────── */
+.reg-page-layout {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .reg-page-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.reg-page-main { min-width: 0; }
+.reg-page-sidebar { position: sticky; top: 20px; }
+
+/* ── Phase history badge ────────────────────────────────────────── */
+.reg-history-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 0.65rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.1s;
+}
+.reg-history-badge:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ── Phase history expansion row ────────────────────────────────── */
+.reg-history-row td {
+  padding: 0 16px 12px !important;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border);
+}
+.reg-history-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 8px 0 0 8px;
+  border-left: 2px solid var(--border);
+  margin-left: 4px;
+}
+.reg-history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  position: relative;
+}
+.reg-history-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  flex-shrink: 0;
+  margin-top: 4px;
+  margin-left: -13px;
+}
+.reg-history-item--current .reg-history-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+}
+.reg-history-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+/* ── Upcoming deadlines widget ──────────────────────────────────── */
+.reg-upcoming-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.reg-upcoming-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.reg-upcoming-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.reg-upcoming-item:last-child { border-bottom: none; }
+.reg-upcoming-item--past { opacity: 0.5; }
+.reg-upcoming-days {
+  min-width: 48px;
+  font-weight: 700;
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  text-align: right;
+  flex-shrink: 0;
+}
+.reg-upcoming-detail { min-width: 0; }
+.reg-upcoming-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+/* ── Gantt timeline ─────────────────────────────────────────────── */
+/* ── Gantt timeline v2 ──────────────────────────────────────────── */
+.reg-gantt-v2 {
+  margin-bottom: 8px;
+}
+.reg-gantt-v2-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.reg-gantt-v2-legend {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.reg-gantt-v2-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.65rem;
+  color: var(--text-muted);
+}
+.reg-gantt-v2-legend-bar {
+  width: 18px;
+  height: 8px;
+  border-radius: 2px;
+}
+.reg-gantt-v2-legend-bar--prior {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--border) 0px,
+    var(--border) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+  border: 1px solid var(--border);
+}
+.reg-gantt-v2-legend-bar--current {
+  background: var(--accent);
+}
+.reg-gantt-v2-legend-dash {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--text-muted);
+}
+.reg-gantt-v2-legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+/* Chart layout */
+.reg-gantt-v2-chart {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-secondary);
+}
+.reg-gantt-v2-labels {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--bg-tertiary);
+  padding: 0 12px;
+}
+.reg-gantt-v2-label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 2px;
+}
+.reg-gantt-v2-label:last-child { border-bottom: none; }
+.reg-gantt-v2-label .badge {
+  min-width: 52px;
+  text-align: center;
+  justify-self: start;
+}
+.reg-gantt-v2-label-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.reg-gantt-v2-phase-name {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reg-gantt-v2-days-badge {
+  font-size: 0.62rem;
+  font-family: var(--font-mono);
+}
+
+/* Bars column */
+.reg-gantt-v2-bars-col {
+  position: relative;
+  cursor: crosshair;
+  min-width: 0;
+}
+
+/* Date axis */
+.reg-gantt-v2-axis {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-tertiary);
+}
+.reg-gantt-v2-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.reg-gantt-v2-tick::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 6px;
+  background: var(--border);
+}
+.reg-gantt-v2-tick--major::after {
+  height: 10px;
+  background: var(--text-muted);
+}
+.reg-gantt-v2-tick-label {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 0.58rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  pointer-events: none;
+  font-weight: 500;
+}
+
+/* Today line */
+.reg-gantt-v2-today {
+  position: absolute;
+  width: 2px;
+  background: var(--red);
+  opacity: 0.7;
+  z-index: 3;
+  pointer-events: none;
+}
+.reg-gantt-v2-today-flag {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--red);
+  background: var(--bg-secondary);
+  padding: 0 4px;
+  border-radius: 2px;
+  white-space: nowrap;
+  line-height: 1.4;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
+}
+
+/* Hover crosshair */
+.reg-gantt-v2-hover {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  width: 1px;
+  background: var(--text-muted);
+  opacity: 0.3;
+  z-index: 2;
+  pointer-events: none;
+}
+.reg-gantt-v2-hover-label {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.58rem;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  pointer-events: none;
+  font-weight: 500;
+}
+
+/* Bar rows */
+.reg-gantt-v2-bar-row {
+  position: relative;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.reg-gantt-v2-bar-row:last-child { border-bottom: none; }
+
+/* Grid lines */
+.reg-gantt-v2-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+/* Phase bars */
+.reg-gantt-v2-bar {
+  position: absolute;
+  top: 8px;
+  height: 20px;
+  border-radius: 3px;
+  min-width: 4px;
+  cursor: pointer;
+  transition: filter 0.1s, box-shadow 0.1s;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.reg-gantt-v2-bar:hover {
+  filter: brightness(1.1);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15);
+}
+.reg-gantt-v2-bar--prior {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0px,
+    transparent 3px,
+    rgba(0, 0, 0, 0.06) 3px,
+    rgba(0, 0, 0, 0.06) 6px
+  ) !important;
+  border: 1px solid;
+  opacity: 0.55;
+}
+.reg-gantt-v2-bar-label {
+  font-size: 0.58rem;
+  color: #fff;
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  font-weight: 600;
+}
+.reg-gantt-v2-bar--prior .reg-gantt-v2-bar-label {
+  color: var(--text-secondary);
+  text-shadow: none;
+}
+
+/* Filing date dot */
+.reg-gantt-v2-filing-dot {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  border: 1.5px solid var(--bg-secondary);
+  pointer-events: none;
+}
+
+/* Deadline marker */
+.reg-gantt-v2-deadline {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 0;
+  border-left: 2px dashed;
+  z-index: 2;
+  pointer-events: none;
+}
+.reg-gantt-v2-deadline-label {
+  position: absolute;
+  bottom: -1px;
+  left: 4px;
+  font-size: 0.55rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Completed checkmark */
+.reg-gantt-v2-complete-mark {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 0.65rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* Tooltip */
+.reg-gantt-v2-tooltip {
+  z-index: 1000;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+  max-width: 260px;
+}
+.reg-gantt-v2-tooltip-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+.reg-gantt-v2-tooltip-row {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* ── Text link ──────────────────────────────────────────────────── */
+.text-link {
+  color: var(--accent);
+  font-size: 0.78rem;
+  text-decoration: none;
+}
+.text-link:hover {
+  text-decoration: underline;
+}
+
+/* ── Ticker link (navigates to deal → regulatory) ──────────────── */
+.reg-ticker-link {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+.reg-ticker-link:hover {
+  text-decoration: underline;
+  color: var(--accent-hover);
+}
+
+/* ── Sortable table headers ────────────────────────────────────── */
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.1s;
+}
+.sortable-th:hover {
+  color: var(--accent);
+}
+
+/* ── View toggle (table / grouped) ─────────────────────────────── */
+.reg-view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.reg-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  border: none;
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.1s;
+}
+.reg-view-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.reg-view-btn--active {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+.reg-view-btn + .reg-view-btn {
+  border-left: 1px solid var(--border);
+}
+
+/* ── Grouped (deal-by-deal) view ───────────────────────────────── */
+.reg-grouped {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 0;
+}
+.reg-grouped-deal {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 16px;
+}
+.reg-grouped-deal:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.reg-grouped-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  padding: 0 4px;
+}
+.reg-grouped-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reg-grouped-filings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reg-grouped-card {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+}
+.reg-grouped-card--completed {
+  opacity: 0.55;
+}
+.reg-grouped-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.reg-grouped-card-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.reg-grouped-field {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.78rem;
+}
+.reg-grouped-label {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 600;
+}

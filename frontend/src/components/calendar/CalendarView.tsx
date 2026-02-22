@@ -145,7 +145,7 @@ export function EventForm({
   async function handleSubmit() {
     const isoDate = displayToIso(dateDisplay);
     if (!isoDate) {
-      setDateError("Enter date as MM/DD/YYYY");
+      setDateError("Please select a valid date");
       return;
     }
     setDateError(null);
@@ -209,7 +209,7 @@ export function EventForm({
       </div>
       <div className="form-row" style={{ marginBottom: 12 }}>
         <div className="form-group">
-          <label className="form-label">Date * (MM/DD/YYYY)</label>
+          <label className="form-label">Date *</label>
           <DateInput value={dateDisplay} onChange={(v) => { setDateDisplay(v); setDateError(null); }} error={dateError} />
         </div>
         <div className="form-group">

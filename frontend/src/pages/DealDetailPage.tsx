@@ -24,7 +24,9 @@ import {
 import {
   listRegulatoryFilings,
   createRegulatoryFiling,
+  updateRegulatoryFiling,
   deleteRegulatoryFiling,
+  listJurisdictions,
 } from "../api/regulatory";
 import DealForm from "../components/deals/DealForm";
 import {
@@ -36,6 +38,7 @@ import {
   RegulatoryTable,
   FilingForm,
 } from "../components/regulatory/RegulatoryTable";
+import { RegulatoryGantt } from "../components/regulatory/RegulatoryGantt";
 import {
   ConfirmDialog,
   ErrorAlert,
@@ -48,7 +51,10 @@ import type {
   Deal,
   DealAnalysis,
   DealCreate,
+  JurisdictionPreset,
+  RegulatoryFiling,
   RegulatoryFilingCreate,
+  RegulatoryFilingUpdate,
   ResearchItemCreate,
   SECFetchResponse,
 } from "../types";
@@ -78,6 +84,7 @@ export default function DealDetailPage() {
   const [showResearchForm, setShowResearchForm] = useState(false);
   const [showEventForm, setShowEventForm] = useState(false);
   const [showFilingForm, setShowFilingForm] = useState(false);
+  const [editFiling, setEditFiling] = useState<RegulatoryFiling | null>(null);
   const [secFetchLoading, setSecFetchLoading] = useState(false);
   const [secFetchResult, setSecFetchResult] = useState<SECFetchResponse | null>(
     null,
@@ -102,6 +109,7 @@ export default function DealDetailPage() {
     () => listRegulatoryFilings({ deal_id: id }),
     [id],
   );
+  const presetsFetcher = useCallback(() => listJurisdictions(), []);
 
   const {
     data: deal,
@@ -121,6 +129,7 @@ export default function DealDetailPage() {
     regulatoryFetcher,
     [id],
   );
+  const { data: presets } = useApi<JurisdictionPreset[]>(presetsFetcher);
 
   // Fetch analysis on mount
   useEffect(() => {
@@ -169,11 +178,20 @@ export default function DealDetailPage() {
     await createRegulatoryFiling(data);
     setShowFilingForm(false);
     refetchRegulatory();
+    refetchCalendar();
+  }
+
+  async function handleUpdateFiling(filingId: number, data: RegulatoryFilingUpdate) {
+    await updateRegulatoryFiling(filingId, data);
+    setEditFiling(null);
+    refetchRegulatory();
+    refetchCalendar();
   }
 
   async function handleDeleteFiling(filingId: number) {
     await deleteRegulatoryFiling(filingId);
     refetchRegulatory();
+    refetchCalendar();
   }
 
   async function handleFetchSec() {
@@ -544,8 +562,19 @@ export default function DealDetailPage() {
                 + Add
               </button>
             </div>
+
+            {/* Gantt timeline */}
+            {regulatory && regulatory.length > 0 && presets && (
+              <div style={{ marginBottom: 16 }}>
+                <RegulatoryGantt filings={regulatory} presets={presets} />
+              </div>
+            )}
+
             <RegulatoryTable
               filings={regulatory ?? []}
+              presets={presets ?? []}
+              viewMode="table"
+              onEdit={(f) => setEditFiling(f)}
               onDelete={handleDeleteFiling}
               onAdd={() => setShowFilingForm(true)}
             />
@@ -582,11 +611,22 @@ export default function DealDetailPage() {
           onClose={() => setShowEventForm(false)}
         />
       )}
-      {showFilingForm && deal && (
+      {showFilingForm && deal && presets && (
         <FilingForm
           deals={[deal]}
+          presets={presets}
           onSubmit={handleAddFiling}
           onClose={() => setShowFilingForm(false)}
+        />
+      )}
+      {editFiling && deal && presets && (
+        <FilingForm
+          deals={[deal]}
+          presets={presets}
+          editFiling={editFiling}
+          onSubmit={handleAddFiling}
+          onUpdate={handleUpdateFiling}
+          onClose={() => setEditFiling(null)}
         />
       )}
     </div>

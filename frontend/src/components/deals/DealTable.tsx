@@ -8,9 +8,7 @@ import {
   formatNumber,
   humanize,
   regionColor,
-  autoFormatDate,
-  displayToIso,
-  isoToDisplay,
+  authorityColor,
 } from "../../utils/format";
 
 /* ── Sort helpers ──────────────────────────────────────────────── */
@@ -37,7 +35,7 @@ function compare(a: unknown, b: unknown, dir: SortDir): number {
 interface DealTableProps {
   deals: Deal[];
   researchCounts: Map<number, number>;
-  regulatoryCounts: Map<number, number>;
+  regulatoryAuthorities: Map<number, string[]>;
   onInlineUpdate: (dealId: number, patch: DealUpdate) => Promise<void>;
   onDelete: (dealId: number) => void;
   onEdit: (deal: Deal) => void;
@@ -48,7 +46,7 @@ interface DealTableProps {
 export default function DealTable({
   deals,
   researchCounts,
-  regulatoryCounts,
+  regulatoryAuthorities,
   onInlineUpdate,
   onDelete,
   onEdit,
@@ -118,8 +116,8 @@ export default function DealTable({
         av = researchCounts.get(a.id) ?? 0;
         bv = researchCounts.get(b.id) ?? 0;
       } else if (sortKey === "regulatory_count") {
-        av = regulatoryCounts.get(a.id) ?? 0;
-        bv = regulatoryCounts.get(b.id) ?? 0;
+        av = (regulatoryAuthorities.get(a.id) ?? []).length;
+        bv = (regulatoryAuthorities.get(b.id) ?? []).length;
       } else {
         av = a[sortKey as keyof Deal];
         bv = b[sortKey as keyof Deal];
@@ -127,7 +125,7 @@ export default function DealTable({
       return compare(av, bv, sortDir);
     });
     return arr;
-  }, [filtered, sortKey, sortDir, researchCounts, regulatoryCounts]);
+  }, [filtered, sortKey, sortDir, researchCounts, regulatoryAuthorities]);
 
   /* Inline edit handlers */
   function startEdit(
@@ -137,7 +135,8 @@ export default function DealTable({
   ) {
     setEditingCell({ dealId, field });
     if (field === "expected_close_date") {
-      setEditValue(isoToDisplay(currentValue as string | null));
+      // Store ISO (YYYY-MM-DD) directly for native date input
+      setEditValue((currentValue as string) || "");
     } else {
       setEditValue(currentValue != null ? String(currentValue) : "");
     }
@@ -149,8 +148,8 @@ export default function DealTable({
 
     let patch: DealUpdate;
     if (field === "expected_close_date") {
-      const iso = displayToIso(editValue);
-      patch = { expected_close_date: iso };
+      // editValue is already ISO from native date input
+      patch = { expected_close_date: editValue || null };
     } else {
       const num = parseFloat(editValue);
       patch = { spread_on_break: isNaN(num) ? null : num };
@@ -196,7 +195,23 @@ export default function DealTable({
       </div>
 
       <div className="table-wrap">
-        <table>
+        <table style={{ width: "100%", tableLayout: "fixed" }}>
+          <colgroup>
+            <col style={{ width: "5.5%" }} />{/* STATUS */}
+            <col style={{ width: "8.5%" }} />{/* TICKER */}
+            <col style={{ width: "12%" }} />{/* TARGET */}
+            <col style={{ width: "10%" }} />{/* ACQUIRER */}
+            <col style={{ width: "5%" }} />{/* REGION */}
+            <col style={{ width: "5%" }} />{/* TYPE */}
+            <col style={{ width: "4%" }} />{/* CCY */}
+            <col style={{ width: "5.5%" }} />{/* OFFER */}
+            <col style={{ width: "7.5%" }} />{/* ANNOUNCED */}
+            <col style={{ width: "7.5%" }} />{/* EXP CLOSE */}
+            <col style={{ width: "7%" }} />{/* SPREAD/BREAK */}
+            <col style={{ width: "5%" }} />{/* RESEARCH */}
+            <col style={{ width: "8.5%" }} />{/* REGULATORY */}
+            <col style={{ width: "8.5%" }} />{/* ACTIONS */}
+          </colgroup>
           <thead>
             <tr>
               <th className="sortable" onClick={() => handleSort("status")}>
@@ -250,7 +265,7 @@ export default function DealTable({
               </tr>
             ) : sorted.map((deal) => {
               const rc = researchCounts.get(deal.id) ?? 0;
-              const regc = regulatoryCounts.get(deal.id) ?? 0;
+              const regAuthorities = regulatoryAuthorities.get(deal.id) ?? [];
               const isEditingClose =
                 editingCell?.dealId === deal.id &&
                 editingCell.field === "expected_close_date";
@@ -296,12 +311,11 @@ export default function DealTable({
                     {isEditingClose ? (
                       <input
                         className="inline-input"
+                        type="date"
                         value={editValue}
-                        onChange={(e) => setEditValue(autoFormatDate(e.target.value))}
+                        onChange={(e) => setEditValue(e.target.value)}
                         onBlur={commitEdit}
                         onKeyDown={handleKeyDown}
-                        placeholder="MM/DD/YYYY"
-                        maxLength={10}
                         autoFocus
                       />
                     ) : (
@@ -337,7 +351,30 @@ export default function DealTable({
                   </td>
 
                   <td className="num">{rc}</td>
-                  <td className="num">{regc}</td>
+                  <td>
+                    {regAuthorities.length > 0 ? (
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                        {regAuthorities.map((auth) => {
+                          const clr = authorityColor(auth);
+                          return (
+                            <span
+                              key={auth}
+                              className="badge"
+                              style={{
+                                color: clr,
+                                background: `color-mix(in srgb, ${clr} 14%, transparent)`,
+                                fontSize: "0.65rem",
+                              }}
+                            >
+                              {auth}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span style={{ color: "var(--text-muted)" }}>—</span>
+                    )}
+                  </td>
 
                   {/* Actions */}
                   <td className="actions-cell">

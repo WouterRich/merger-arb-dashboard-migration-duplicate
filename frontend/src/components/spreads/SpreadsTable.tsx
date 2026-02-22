@@ -11,9 +11,6 @@ import {
   spreadColor,
   regionColor,
   humanize,
-  autoFormatDate,
-  displayToIso,
-  isoToDisplay,
 } from "../../utils/format";
 
 /* ── Sort helpers ────────────────────────────────────────────── */
@@ -201,8 +198,8 @@ export default function SpreadsTable({
         }
       }
     } else if (type === "expected_close_date") {
-      const iso = displayToIso(val);
-      if (iso) onQuickEdit(dealId, "expected_close_date", iso);
+      // editValue is already ISO (YYYY-MM-DD) from native date input
+      if (val) onQuickEdit(dealId, "expected_close_date", val);
     } else if (type === "spread_on_break") {
       const num = parseFloat(val);
       if (!isNaN(num)) onQuickEdit(dealId, "spread_on_break", String(num));
@@ -258,7 +255,35 @@ export default function SpreadsTable({
 
       {/* ── Table ─────────────────────────────────────────────── */}
       <div className="table-wrap" style={{ overflowX: "auto" }}>
-        <table style={{ minWidth: 1800 }}>
+        <table style={{ minWidth: 1800, tableLayout: "fixed" }}>
+          {/* Fixed column widths — sum = 1800px — guarantees tfoot alignment */}
+          <colgroup>
+            <col style={{ width: 68 }} />{/* STATUS */}
+            <col style={{ width: 125 }} />{/* TICKER */}
+            <col style={{ width: 55 }} />{/* REGION */}
+            <col style={{ width: 60 }} />{/* TYPE */}
+            <col style={{ width: 48 }} />{/* CCY */}
+            <col style={{ width: 75 }} />{/* TGT PX */}
+            <col style={{ width: 75 }} />{/* ACQ PX */}
+            <col style={{ width: 85 }} />{/* DEAL VAL */}
+            <col style={{ width: 68 }} />{/* GROSS */}
+            <col style={{ width: 74 }} />{/* GROSS % */}
+            <col style={{ width: 74 }} />{/* ANN G% */}
+            <col style={{ width: 64 }} />{/* NET */}
+            <col style={{ width: 70 }} />{/* NET % */}
+            <col style={{ width: 70 }} />{/* ANN N% */}
+            <col style={{ width: 68 }} />{/* BREAK */}
+            <col style={{ width: 70 }} />{/* DOWN % */}
+            <col style={{ width: 64 }} />{/* PROB % */}
+            <col style={{ width: 90 }} />{/* ANN DATE */}
+            <col style={{ width: 90 }} />{/* EXP CLOSE */}
+            <col style={{ width: 54 }} />{/* DAYS */}
+            <col style={{ width: 78 }} />{/* MAX SH. */}
+            <col style={{ width: 85 }} />{/* GAIN € */}
+            <col style={{ width: 48 }} />{/* SC% */}
+            <col style={{ width: 90 }} />{/* PX DATE */}
+            <col style={{ width: 52 }} />{/* EDIT */}
+          </colgroup>
           <thead>
             <tr>
               <TH col="status" label="Status" />
@@ -436,14 +461,13 @@ export default function SpreadsTable({
                   <td className="editable-cell"
                     onDoubleClick={() =>
                       startEdit({ type: "expected_close_date", dealId: row.deal_id },
-                        isoToDisplay(row.expected_close_date))
+                        row.expected_close_date || "")
                     }
                   >
                     {isEditingCell("expected_close_date", row.deal_id) ? (
-                      <input className="inline-input" value={editValue}
-                        onChange={(e) => setEditValue(autoFormatDate(e.target.value))}
-                        onBlur={commitEdit} onKeyDown={handleKeyDown}
-                        placeholder="MM/DD/YYYY" maxLength={10} autoFocus />
+                      <input className="inline-input" type="date" value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={commitEdit} onKeyDown={handleKeyDown} autoFocus />
                     ) : (
                       <span className="editable-value">{formatDate(row.expected_close_date)}</span>
                     )}
@@ -490,7 +514,7 @@ export default function SpreadsTable({
               <td></td>
               <td className="num">{totals.avg_days != null ? Math.round(totals.avg_days) : "—"}</td>
               <td></td>
-              <td className="num" style={{ color: spreadColor(totals.gain_eur) }}>{formatNumber(totals.gain_eur, 0)}</td>
+              <td className="num" style={{ color: spreadColor(totals.gain_eur), fontWeight: 700 }}>{formatNumber(totals.gain_eur, 0)}</td>
               <td></td>
               <td></td>
               <td></td>

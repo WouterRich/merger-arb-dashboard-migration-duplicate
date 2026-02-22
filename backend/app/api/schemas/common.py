@@ -106,42 +106,49 @@ class CalendarEventResponse(BaseModel):
 
 
 class RegulatoryFilingCreate(BaseModel):
-    """Schema for creating a regulatory filing."""
+    """Schema for creating a regulatory filing.
+
+    The backend auto-computes ``statutory_deadline`` from
+    ``(authority, phase, phase_start_date)`` unless the user provides
+    an explicit ``deadline_override``.
+    """
 
     deal_id: int
-    jurisdiction: str
     authority: str
+    phase: str | None = None
+    filing_date: date | None = None
+    phase_start_date: date | None = None
+    deadline_override: date | None = None
     case_number: str | None = None
     case_url: str | None = None
-    filing_date: date | None = None
-    phase: str | None = None
-    phase_start_date: date | None = None
-    statutory_deadline: date | None = None
-    deadline_is_manual: bool = False
-    status: str = "pre_filing"
     decision_date: date | None = None
-    outcome: str = "pending"
     notes: str | None = None
-    phase_history: str | None = None
 
 
 class RegulatoryFilingUpdate(BaseModel):
-    """Schema for updating a regulatory filing."""
+    """Schema for updating a regulatory filing.
 
-    jurisdiction: str | None = None
-    authority: str | None = None
-    case_number: str | None = None
-    case_url: str | None = None
-    filing_date: date | None = None
+    When ``phase`` changes, the backend snapshots the previous phase
+    into ``phase_history`` and recomputes the deadline.
+    """
+
     phase: str | None = None
     phase_start_date: date | None = None
-    statutory_deadline: date | None = None
-    deadline_is_manual: bool | None = None
-    status: str | None = None
+    deadline_override: date | None = None
+    case_number: str | None = None
+    case_url: str | None = None
     decision_date: date | None = None
-    outcome: str | None = None
     notes: str | None = None
-    phase_history: str | None = None
+
+
+class PhaseHistoryEntry(BaseModel):
+    """One entry in the phase history log."""
+
+    phase: str
+    start_date: str | None
+    end_date: str | None
+    deadline: str | None
+    outcome: str | None
 
 
 class RegulatoryFilingResponse(BaseModel):
@@ -170,6 +177,28 @@ class RegulatoryFilingResponse(BaseModel):
     # Enriched fields
     target_ticker: str | None = None
     target_company: str | None = None
+
+
+# ── Jurisdiction presets ────────────────────────────────────────
+
+
+class PhasePresetResponse(BaseModel):
+    """A phase within a jurisdiction preset."""
+
+    key: str
+    label: str
+    days: int | None
+    working_days: bool
+    terminal: bool
+
+
+class JurisdictionPresetResponse(BaseModel):
+    """A jurisdiction preset for the frontend dropdown."""
+
+    authority: str
+    jurisdiction: str
+    description: str
+    phases: list[PhasePresetResponse]
 
 
 # ── Deal analysis ────────────────────────────────────────────────

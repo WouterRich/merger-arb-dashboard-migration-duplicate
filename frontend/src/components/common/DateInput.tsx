@@ -1,56 +1,55 @@
-import { useRef } from "react";
-
 /**
- * Auto-formatting MM/DD/YYYY date input.
- * Inserts slashes automatically as the user types digits.
+ * Native HTML date input with MM/DD/YYYY ↔ ISO conversion.
+ *
+ * Uses `<input type="date">` for proper segment editing, keyboard
+ * navigation, and native date-picker.  The component accepts and
+ * emits MM/DD/YYYY strings to keep callers unchanged.
  */
 
 interface DateInputProps {
-  value: string;
-  onChange: (value: string) => void;
+  value: string;                   // MM/DD/YYYY display format
+  onChange: (value: string) => void; // emits MM/DD/YYYY display format
   placeholder?: string;
   className?: string;
   error?: string | null;
 }
 
-/** Strip non-digits, then insert slashes at positions 2 and 4. */
-function autoFormat(raw: string): string {
-  const digits = raw.replace(/\D/g, "").slice(0, 8); // max 8 digits
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+/** MM/DD/YYYY → YYYY-MM-DD (for native input). */
+function toIso(display: string): string {
+  if (!display.trim()) return "";
+  const m = display.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return "";
+  const [, mm, dd, yyyy] = m;
+  return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+}
+
+/** YYYY-MM-DD → MM/DD/YYYY (for callers). */
+function toDisplay(iso: string): string {
+  if (!iso) return "";
+  const p = iso.split("-");
+  if (p.length !== 3) return "";
+  return `${p[1]}/${p[2]}/${p[0]}`;
 }
 
 export function DateInput({
   value,
   onChange,
-  placeholder = "MM/DD/YYYY",
   className = "form-input",
   error,
 }: DateInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const isoValue = toIso(value);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const formatted = autoFormat(e.target.value);
-    onChange(formatted);
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Allow backspace to delete normally (don't fight the user)
-    if (e.key === "Backspace") return;
+    onChange(toDisplay(e.target.value));
   }
 
   return (
     <div>
       <input
-        ref={inputRef}
         className={className}
-        type="text"
-        value={value}
+        type="date"
+        value={isoValue}
         onChange={handleChange}
-        onKeyDown={handleKeyDown}
-        placeholder={placeholder}
-        maxLength={10}
       />
       {error && (
         <span style={{ color: "var(--red)", fontSize: "0.72rem", marginTop: 2, display: "block" }}>

@@ -1,4 +1,4 @@
-# AI Context — Merger Arb Dashboard v3.0.0
+# AI Context — Merger Arb Dashboard v3.2.0
 
 > **Read this first.** This document is written specifically for AI assistants (Claude, ChatGPT, Copilot, etc.) to quickly understand this codebase and continue development effectively.
 
@@ -51,28 +51,72 @@ These are non-negotiable standards from the IT department:
 
 ### Frontend
 - **No component library** — custom CSS with CSS variables, dark theme in `index.css`
-- **Shared components in `common/`**: `FilterDropdown` (multi-select), `DateInput` (auto-formatting), `StatusBadge`
-- **Shared utilities in `utils/format.ts`**: `formatNumber`, `formatPct`, `formatDate`, `regionColor`, `statusColor`, `humanize`, `autoFormatDate`, `isoToDisplay`, `displayToIso`
+- **Native date inputs** — `<input type="date">` everywhere via `DateInput` component. No manual MM/DD/YYYY formatting.
+- **Table alignment** — `table-layout: fixed` with `<colgroup>` on wide tables (SpreadsTable, DealTable) to guarantee column alignment across thead/tbody/tfoot.
+- **Shared components in `common/`**: `FilterDropdown` (multi-select), `DateInput` (native date picker), `StatusBadge`
+- **Shared utilities in `utils/format.ts`**: `formatNumber`, `formatPct`, `formatDate`, `regionColor`, `authorityColor`, `statusColor`, `humanize`
 - **Client-side filtering**: DealTable and SpreadsTable fetch all data, filter in browser with multi-select dropdowns. Status defaults to "active" only.
 - **Totals recalculation**: SpreadsTable recomputes totals from filtered rows (not backend totals)
 - **Region color badges**: NA=blue (#3b7dd8), EU=green (#2ea86f), APAC=orange (#e8760b), LATAM=purple (#8b5cf6), MEA=gold (#c99a2e)
-- **No duplicate code**: FilterDropdown, date helpers, format functions each live in one place only
+- **Authority color badges**: Uses `authorityColor()` from format.ts — FTC/DOJ=blue, EC=green, CMA=orange, etc.
 
 ## Key Files You'll Edit Most
 
 | File | Purpose |
 |------|---------|
+| `backend/app/utils/spread_calc.py` | Core spread math engine (deal-type-aware funding/borrow/break) |
+| `backend/app/utils/deadline_calc.py` | 10-jurisdiction regulatory deadline computation |
+| `backend/app/utils/regulatory_sync.py` | Filing → calendar event sync |
 | `backend/app/api/routes/spreads.py` | Spread computation, fund settings, prices, rates |
+| `backend/app/api/routes/regulatory.py` | Regulatory filings CRUD + deadline engine |
+| `backend/app/api/routes/calendar.py` | Calendar CRUD + regulatory backpropagation |
 | `backend/app/api/routes/deals.py` | Deal CRUD + auto-CIK |
-| `backend/app/api/schemas/spread.py` | All spread-related schemas + FundConfig dataclass |
-| `backend/app/utils/spread_calc.py` | Core spread math engine |
-| `backend/app/utils/sec_fetcher.py` | SEC EDGAR integration (~820 lines) |
-| `frontend/src/components/spreads/SpreadsTable.tsx` | Main spreads view (filters, inline edit, totals) |
-| `frontend/src/components/deals/DealTable.tsx` | Main deals view (filters, inline edit, actions) |
-| `frontend/src/components/common/FilterDropdown.tsx` | Reusable multi-select filter (used on both pages) |
+| `frontend/src/components/spreads/SpreadsTable.tsx` | Main spreads view (filters, inline edit, totals, colgroup) |
+| `frontend/src/components/deals/DealTable.tsx` | Main deals view (filters, inline edit, authority badges) |
+| `frontend/src/components/regulatory/RegulatoryGantt.tsx` | Gantt timeline v2 (date axis, tooltips, hover) |
+| `frontend/src/components/regulatory/RegulatoryTable.tsx` | Table + grouped views with sorting |
+| `frontend/src/components/common/DateInput.tsx` | Native HTML date picker wrapper |
 | `frontend/src/utils/format.ts` | All formatting/color/date helpers |
-| `frontend/src/types/spread.ts` | SpreadRow, SpreadsTotals interfaces |
-| `frontend/src/index.css` | All styling (dark theme, filter dropdowns, tables) |
+| `frontend/src/index.css` | All styling (dark theme, tables, Gantt, regulatory) |
+
+## Spread Calculation Logic (v3.2.0)
+
+The spread engine in `spread_calc.py` is deal-type-aware:
+
+### Funding & Borrow
+- **Cash deal**: fund full long position (`target_px × funding_rate × days/365`), no borrow
+- **Stock deal**: long/short netted → no funding; borrow on short leg (`stock_value × borrow_rate × days/365`)
+- **Combo deal**: fund cash portion only (`cash_terms × funding_rate × days/365`); borrow on short leg
+
+### Break / Downside
+- **Cash deal**: `spread_on_break` = price level target trades at if deal breaks → `downside = break − target_px`
+- **Stock/Combo deal**: `spread_on_break` = gross spread level if deal breaks → `downside = gross_spread − break_spread`
+- Both are negative when you lose money (normal case)
+
+### Implied Probability
+`impl_prob = 1 − net_spread / (net_spread + |downside|)` = `|downside| / (net_spread + |downside|)`
+
+### Position Sizing
+`max_shares = risk_per_deal_EUR / (|downside_per_share| × fx_rate)`
+
+## Regulatory Engine (v3.2.0)
+
+### Deadline Computation (`deadline_calc.py`)
+- 10 jurisdictions with configurable presets (phases, calendar/working day types, day counts)
+- Working day calculation excludes weekends; calendar day is straight addition
+- Deadlines auto-computed on filing create, phase change, or filing date edit
+- `deadline_is_manual = True` prevents auto-recomputation when user edits deadline directly
+
+### Bidirectional Calendar Sync
+- **Filing → Calendar**: `regulatory_sync.py` creates/updates events with `source="regulatory"`, `source_id=filing_id`
+- **Calendar → Filing**: `calendar.py` PATCH route calls `_sync_date_to_filing()` when event has `source="regulatory"`
+- **Delete propagation**: deleting calendar event clears linked filing's deadline/decision_date
+
+### Gantt Timeline v2 (`RegulatoryGantt.tsx`)
+- Current phase bar extends to filing's `statutory_deadline` (not stale history entry)
+- Prior phases: hatched/striped fill; Current: solid authority color
+- Date axis with auto-scaling ticks, hover crosshair, phase tooltips
+- Deadline dashed lines with date labels, filing dots, completed checkmarks
 
 ## Data Model
 
@@ -98,66 +142,35 @@ A critical gotcha: in Pydantic v2 with FastAPI, fields declared as `field: str |
 
 **Rule**: For fields that should always appear in the API response, declare them as `field: str | None` (no default). Only use `= None` if the field is truly optional in the schema and you're okay with it being omitted from JSON.
 
-## SEC EDGAR Integration
-
-The SEC fetcher is the most complex subsystem:
-
-1. **CIK Lookup** (`utils/cik_lookup.py`): `https://www.sec.gov/files/company_tickers.json` → ticker-to-CIK. Cached.
-2. **Filing Fetch** (`utils/sec_fetcher.py`): EDGAR submissions API → filter M&A types → fetch HTML → extract text → classify. Rate limited (~6.5 req/sec).
-3. **Deduplication**: Uses `accession_number`. Safe to re-fetch.
-4. **Error handling**: `_sec_get_bytes()` handles HTTP errors, gzip decompression, encoding. Callers catch at the loop level. No double-catching.
-
-## AI Export Workflow
-
-The export system (`utils/exporter.py`) produces a ZIP:
-- `PROMPT_1_Deal_Analysis.txt` — region-specific merger arb analysis prompt
-- `PROMPT_2_Calendar_Events.txt` — calendar event extraction prompt
-- `RESEARCH_CONTENT.txt` — all research data concatenated
-- `README.txt` — workflow instructions
-
-Templates stored in `custom_prompts` table, seeded from `utils/default_prompts.py`.
-
-## What's Working (v3.0.0)
+## What's Working (v3.2.0)
 
 - ✅ Full deal CRUD with auto-CIK resolution
-- ✅ Multi-select filter dropdowns on Deals and Spreads pages (Ticker, Status, Type, Region)
-- ✅ Region color badges on both Deals and Spreads tables
-- ✅ Status filter defaults to Active on both pages
-- ✅ SEC EDGAR fetcher (fetch button on Research tab)
-- ✅ AI export ZIP (Export button on deal detail)
-- ✅ Spread computation: gross/net, annualized, implied probability, position sizing
-- ✅ Carry components: borrow, dividends, WHT, funding
-- ✅ Fund settings: fund size, risk per deal, base currency, rates by region
-- ✅ Inline editing: prices on Spreads, expected close/spread-on-break on Deals
-- ✅ Filtered totals recalculation on Spreads page
-- ✅ Calendar month grid view with event badges + JSON import
-- ✅ Research list with filing badges, type filters, search
-- ✅ Regulatory filing CRUD
-- ✅ 8 default prompt templates
-- ✅ Dark theme UI
-- ✅ All IT guidelines met (typed schemas, centralized error handling, logging, no `any`)
+- ✅ Multi-select filter dropdowns on Deals and Spreads pages
+- ✅ Regulatory authority badges on Deals page (only pending filings)
+- ✅ Deal-type-aware spread computation (funding, borrow, break, downside)
+- ✅ Implied probability using net spread: `1 − net / (net + |downside|)`
+- ✅ Position sizing with EUR conversion: `risk_EUR / (|downside| × fx_rate)`
+- ✅ Native date pickers on ALL date fields (inline edits, forms, calendar)
+- ✅ `table-layout: fixed` + colgroup on SpreadsTable and DealTable
+- ✅ 10-jurisdiction regulatory deadline engine with phase history
+- ✅ Gantt v2 with date axis, tooltips, hover crosshair, legends
+- ✅ Calendar ↔ Regulatory bidirectional sync
+- ✅ Upcoming deadlines sidebar (360px, 14 items)
+- ✅ Table/grouped view toggle on regulatory page
+- ✅ SEC EDGAR fetcher, AI export ZIP, calendar, research — all working
+- ✅ Dark theme UI, all IT guidelines met
 
 ## What's NOT Working Yet
 
-### 1. Regulatory Deadline Computation + Phase History
-**Priority: High**
-
-The old app auto-computed statutory deadlines based on jurisdiction and phase (HSR 30 days, EC Phase I 25 working days, CMA 40 working days, etc.), tracked phase transitions, and synced deadlines to calendar events. The model already has all fields — only computation logic and UI are missing.
-
-### 2. Research File Upload + Text Extraction
-**Priority: Medium**
+### 1. Research File Upload + Text Extraction
+**Priority: Medium** · **Effort: Medium**
 
 PDF/DOCX/image upload with automatic text extraction. The ResearchItem model has `file_path`, `file_type`, `file_size` fields ready.
 
-### 3. Analysis Page UI
-**Priority: Low**
+### 2. Analysis Page UI
+**Priority: Low** · **Effort: Small**
 
 API endpoints exist (`GET/PUT /analysis/{deal_id}`). Need frontend page for viewing/uploading analysis text and PDFs.
-
-### 4. Calendar ↔ Regulatory Sync
-**Priority: Low**
-
-Regulatory deadlines should auto-create/update calendar events. CalendarEvent model has `source` and `source_id` fields ready.
 
 ## How to Run
 
@@ -165,7 +178,7 @@ Regulatory deadlines should auto-create/update calendar events. CalendarEvent mo
 # Backend (Terminal 1)
 cd backend
 .\.venv\Scripts\Activate.ps1
-python -m uvicorn app.main:app --reload --port 8001
+uvicorn app.main:create_app --factory --reload --port 8001
 
 # Frontend (Terminal 2)
 cd frontend
@@ -182,10 +195,3 @@ Database: SQLite file at `backend/merger_arb.db` (auto-created on first run in t
 - **No Docker** — runs directly on the machine
 - **No CI/CD** — manual deployment
 - **SQLite for dev** — no database server needed
-
-## Previous Project Reference
-
-This is a migration from a Flask + Jinja2 + raw SQL app. The old project may exist locally at `C:\Users\richters\Coding\merger-arb-dashboard-home-main\`. Key old files for features not yet migrated:
-- `app/utils/file_processor.py` (277 lines) — PDF/DOCX text extraction
-- `app/routes/regulatory.py` — Deadline computation, phase history, calendar sync
-- `app/utils/dedup.py` — Research deduplication logic

@@ -44,7 +44,7 @@ Open two terminals:
 # Terminal 1 — Backend (http://localhost:8001)
 cd backend
 .\.venv\Scripts\Activate.ps1
-python -m uvicorn app.main:app --reload --port 8001
+uvicorn app.main:create_app --factory --reload --port 8001
 
 # Terminal 2 — Frontend (http://localhost:5173)
 cd frontend
@@ -75,48 +75,46 @@ Backend reads from environment variables or `backend/.env`:
 - Bloomberg-style tickers (e.g. `EA US Equity`) with auto-CIK resolution from SEC
 - Multi-select filter dropdowns: Ticker, Status, Type, Region (defaults to Active)
 - Region color badges (NA=blue, EU=green, APAC=orange, LATAM=purple, MEA=gold)
-- Client-side filtering with instant results
-- Inline editing of Expected Close date and Spread/Break via double-click
-- Sortable columns with direction indicators
+- Regulatory authority badges per deal (FTC/DOJ, EC, CMA etc. — only pending filings shown)
+- Inline editing of Expected Close and Spread/Break via double-click
+- Native date pickers on all date fields (no manual formatting)
+- Sortable columns with `table-layout: fixed` for guaranteed alignment
 
 ### Spread Analytics
 - Real-time spread computation: gross/net spread, annualized return, implied probability
+- Implied probability: `1 − net / (net + |downside|)` (risk-neutral breakeven)
+- Deal-type-aware funding/borrow: Cash = fund full long; Stock = netted, borrow short; Combo = fund cash portion, borrow short
+- Deal-type-aware break/downside: Cash = price level; Stock/Combo = spread level
 - Carry components: borrow cost, dividend income, withholding tax, funding cost
-- Fund-level settings: fund size, risk per deal, base currency
-- Per-deal spread terms: cash/stock terms, scaling %, FX rates, collar parameters
-- Multi-select filters (Ticker, Status, Type, Region) with totals recalculation
-- Status defaults to Active — filtered totals recompute from visible rows
-- Position sizing: max shares, scaled shares, gain/risk in EUR
-- Inline price editing with date tracking
+- Position sizing: `max_shares = risk_per_deal_EUR / (|downside| × fx_rate)`
+- Fund-level settings: fund size, risk per deal (EUR), base currency
+- Multi-select filters with totals recalculation
+- Pixel-perfect totals row via `table-layout: fixed` + colgroup
+
+### Regulatory Tracking
+- 10-jurisdiction deadline computation engine (HSR, CFIUS, EC, CMA, ACCC, JFTC, CADE, SAMR, Canada, COFECE)
+- Phase history tracking with automatic transition timestamps
+- Gantt timeline v2: date axis, hover crosshair, tooltips, legend, phase names on bars, deadline markers, filing dots
+- Upcoming deadlines sidebar (360px, 14 items, phase labels)
+- Table view with sortable columns + grouped-by-deal card view (toggle)
+- Ticker links navigate to deal detail regulatory tab
+- Calendar ↔ Regulatory bidirectional sync
 
 ### SEC EDGAR Integration
-- Auto CIK lookup: Bloomberg ticker → SEC CIK number on deal create/update
-- Filing fetcher: Pulls all M&A-relevant filings (DEFM14A, 8-K, S-4, SC 13D, SC 14D-9, 425, etc.)
-- Exhibit scanning: Parses 8-K index pages for merger agreements (EX-2.1), press releases (EX-99.1)
-- Text extraction: Converts SEC HTML filings to clean text (handles XBRL, tables, noise)
-- 8-K classification: Auto-classifies by item number (1.01 Material Agreement, 2.01 Deal Completion, etc.)
-- Deduplication: Safe to re-fetch; skips already-stored filings by accession number
-- SEC rate limiting: ~6.5 requests/sec per Fair Access Policy
+- Auto CIK lookup, filing fetcher, exhibit scanning, text extraction, 8-K classification
+- Deduplication by accession number, SEC rate limiting (~6.5 req/sec)
 
 ### AI Export Workflow
-- One-click export: Downloads a ZIP package ready to feed into ChatGPT/Claude
-- Region-specific prompts: 4 variants (US/EU/UK/International) × 2 types (deal analysis + calendar extraction)
-- RESEARCH_CONTENT.txt: Deal overview + table of contents + full text of all SEC filings + uploaded docs + calendar events + existing analysis
-- Pre-filled prompts auto-populated with deal details
-- README.txt: Step-by-step workflow instructions for the AI analysis pipeline
+- One-click ZIP export with region-specific prompts + RESEARCH_CONTENT.txt
+- 4 variants (US/EU/UK/Intl) × 2 types (deal analysis + calendar extraction)
 
-### Calendar & Regulatory
-- Calendar month grid view with day cells and event badges
-- Calendar event CRUD with type filtering and deal filtering
-- JSON import from AI-generated calendar output
-- Regulatory filing tracker per jurisdiction
-- Priority levels (P1 Critical, P2 Important, P3 Context)
+### Calendar & Events
+- Month grid view with event badges, event CRUD, JSON import
+- Bidirectional sync with regulatory deadlines
+- Native date pickers everywhere
 
 ### Research Management
-- Filing type badges with color coding (DEFM14A, 8-K, S-4, etc.)
-- Type filter pills with counts (SEC filing, article, news, etc.)
-- Client-side search across titles, filing types, descriptions
-- Last-fetch timestamp tracking
+- Filing type badges, type filter pills, client-side search, last-fetch tracking
 
 ## Project Structure
 
@@ -127,57 +125,43 @@ merger-arb-dashboard-migration/
 │   │   ├── api/
 │   │   │   ├── routes/           # FastAPI route handlers
 │   │   │   │   ├── analysis.py   # Analysis, prompts, export ZIP
-│   │   │   │   ├── calendar.py   # Calendar events CRUD
+│   │   │   │   ├── calendar.py   # Calendar CRUD + regulatory backpropagation
 │   │   │   │   ├── deals.py      # Deal CRUD + auto-CIK
-│   │   │   │   ├── regulatory.py # Regulatory filings CRUD
+│   │   │   │   ├── regulatory.py # Regulatory filings + deadline engine
 │   │   │   │   ├── research.py   # Research items + SEC fetch
 │   │   │   │   └── spreads.py    # Spread computation + fund settings
 │   │   │   └── schemas/          # Pydantic request/response schemas
-│   │   │       ├── common.py     # Research, calendar, regulatory schemas
-│   │   │       ├── deal.py       # Deal CRUD schemas
-│   │   │       └── spread.py     # Spread, price, fund schemas + FundConfig
-│   │   ├── core/
-│   │   │   ├── config.py         # Settings (env vars, .env)
-│   │   │   ├── database.py       # SQLModel engine + connection pool
-│   │   │   ├── exceptions.py     # Centralized error handlers
-│   │   │   └── logging.py        # Centralized logger
+│   │   ├── core/                 # Config, database, errors, logging
 │   │   ├── models/               # SQLModel ORM models (11 tables)
 │   │   ├── utils/
-│   │   │   ├── cik_lookup.py     # Bloomberg ticker → SEC CIK
+│   │   │   ├── spread_calc.py    # Spread math (deal-type-aware)
+│   │   │   ├── deadline_calc.py  # 10-jurisdiction deadline computation
+│   │   │   ├── regulatory_sync.py # Filing → calendar event sync
 │   │   │   ├── sec_fetcher.py    # Full EDGAR filing fetcher
 │   │   │   ├── exporter.py       # AI-ready ZIP export builder
-│   │   │   ├── default_prompts.py # 8 region-specific prompt templates
-│   │   │   └── spread_calc.py    # Spread math engine
+│   │   │   ├── cik_lookup.py     # Bloomberg ticker → SEC CIK
+│   │   │   └── default_prompts.py # 8 region-specific prompt templates
 │   │   └── main.py               # App factory + lifespan
-│   ├── run.py
 │   └── requirements.txt
 │
-├── frontend/
-│   ├── src/
-│   │   ├── api/                  # Typed Axios API client modules
-│   │   ├── components/
-│   │   │   ├── common/           # FilterDropdown, DateInput, StatusBadge
-│   │   │   ├── deals/            # DealTable, DealForm
-│   │   │   ├── spreads/          # SpreadsTable, SpreadTermsForm, FundSettings
-│   │   │   ├── calendar/         # CalendarView, CalendarMonthGrid, JsonImport
-│   │   │   ├── research/         # ResearchList
-│   │   │   ├── regulatory/       # RegulatoryTable
-│   │   │   └── layout/           # AppLayout, Sidebar
-│   │   ├── pages/                # 6 route-level pages
-│   │   ├── types/                # TypeScript interfaces
-│   │   ├── hooks/                # useApi custom hook
-│   │   ├── utils/format.ts       # Numbers, dates, colors, helpers
-│   │   └── App.tsx               # React Router config
-│   ├── vite.config.ts
-│   └── package.json
+├── frontend/src/
+│   ├── components/
+│   │   ├── common/           # FilterDropdown, DateInput (native), StatusBadge
+│   │   ├── deals/            # DealTable, DealForm
+│   │   ├── spreads/          # SpreadsTable, SpreadTermsForm, FundSettings
+│   │   ├── calendar/         # CalendarView, CalendarMonthGrid, JsonImport
+│   │   ├── regulatory/       # RegulatoryTable, RegulatoryGantt, UpcomingDeadlines
+│   │   └── layout/           # AppLayout, Sidebar
+│   ├── pages/                # 6 route-level pages
+│   ├── types/                # TypeScript interfaces
+│   └── utils/format.ts       # Numbers, dates, colors, helpers
 │
-├── AI_CONTEXT.md                 # AI assistant briefing
+├── AI_CONTEXT.md
+├── MIGRATION_STATUS.md
 └── README.md
 ```
 
 ## Database Models
-
-The `Deal` is the master entity. All child models reference it via `deal_id` foreign key with cascade delete.
 
 ```
 Deal (1) ──→ (N) ResearchItem     SEC filings, articles, uploaded docs
@@ -192,25 +176,11 @@ FundRate (N)                      Funding rates, WHT rates, FX rates by region
 CustomPrompt (N)                  Editable prompt templates (8 defaults)
 ```
 
-## IT Guidelines Compliance (v3.0.0)
-
-| Guideline | Status |
-|-----------|--------|
-| FastAPI (not Flask) | ✅ |
-| MariaDB + SQLite dev mode | ✅ |
-| SQLModel with proper models | ✅ 11 models, FKs, unique constraints, indexes |
-| Structured types (not dicts) | ✅ FundConfig dataclass, typed schemas everywhere |
-| Type hints (built-in syntax) | ✅ `list`, `dict`, `str \| None` throughout |
-| Centralized error handling | ✅ AppError hierarchy + global exception handlers |
-| Centralized logging | ✅ `from app.core.logging import logger` — 66 log calls |
-| Connection pooling | ✅ pool_size, max_overflow, pool_recycle, pre_ping |
-| React TypeScript (no `any`) | ✅ Proper interfaces, typed API layer |
-| npm package manager | ✅ |
-
 ## Version History
 
 | Tag | Description |
 |-----|-------------|
+| `v3.2.0` | Regulatory engine (10 jurisdictions, Gantt v2, calendar sync), spread calc fixes (deal-type funding/borrow/break), native date pickers, table alignment |
 | `v3.0.0` | Code quality: typed schemas, deduplicated frontend, sec_fetcher cleanup |
 | `v2.6.0` | Multi-select filters on Deals & Spreads, region color badges, Pydantic fix |
 | `v2.2.0` | Spreads overview with fund settings, carry components, inline editing |

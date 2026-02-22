@@ -1,5 +1,6 @@
 import api from "./client";
 import type {
+  JurisdictionPreset,
   RegulatoryFiling,
   RegulatoryFilingCreate,
   RegulatoryFilingUpdate,
@@ -35,4 +36,11 @@ export async function updateRegulatoryFiling(
 
 export async function deleteRegulatoryFiling(filingId: number): Promise<void> {
   await api.delete(`/regulatory/${filingId}`);
+}
+
+export async function listJurisdictions(): Promise<JurisdictionPreset[]> {
+  const { data } = await api.get<JurisdictionPreset[]>(
+    "/regulatory/jurisdictions",
+  );
+  return data;
 }

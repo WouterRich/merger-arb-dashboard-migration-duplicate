@@ -13,7 +13,10 @@ function eventTypeClass(type: string | null): string {
     case "regulatory":
     case "regulatory_filing":
     case "regulatory_deadline":
+    case "regulatory_decision":
       return "regulatory";
+    case "regulatory_deadline_past":
+      return "other";
     case "deadline":
       return "deadline";
     case "filing":

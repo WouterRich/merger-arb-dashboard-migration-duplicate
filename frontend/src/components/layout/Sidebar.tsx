@@ -80,7 +80,7 @@ export default function Sidebar() {
         ))}
       </nav>
       <div className={styles.footer}>
-        <span className={styles.version}>v2.3.0</span>
+        <span className={styles.version}>v3.1.0</span>
       </div>
     </aside>
   );

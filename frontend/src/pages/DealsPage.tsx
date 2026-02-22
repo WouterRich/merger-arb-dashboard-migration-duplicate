@@ -41,15 +41,21 @@ export default function DealsPage() {
     [],
   );
 
-  /* Regulatory counts — fetch all filings once, count by deal_id */
+  /* Regulatory authorities — pending filings grouped by deal_id */
   const regFetcher = useCallback(() => listRegulatoryFilings(), []);
   const { data: allFilings } = useApi<RegulatoryFiling[]>(regFetcher);
 
-  const regulatoryCounts = useMemo(() => {
-    const map = new Map<number, number>();
+  const regulatoryAuthorities = useMemo(() => {
+    const map = new Map<number, string[]>();
     if (allFilings) {
+      const terminal = new Set(["completed", "approved", "cleared", "approved_with_remedies", "withdrawn", "terminated"]);
       for (const f of allFilings) {
-        map.set(f.deal_id, (map.get(f.deal_id) ?? 0) + 1);
+        if (terminal.has(f.status)) continue; // skip completed
+        const existing = map.get(f.deal_id) ?? [];
+        if (!existing.includes(f.authority)) {
+          existing.push(f.authority);
+        }
+        map.set(f.deal_id, existing);
       }
     }
     return map;
@@ -121,7 +127,7 @@ export default function DealsPage() {
           <DealTable
             deals={data.items ?? []}
             researchCounts={researchCounts}
-            regulatoryCounts={regulatoryCounts}
+            regulatoryAuthorities={regulatoryAuthorities}
             onInlineUpdate={handleInlineUpdate}
             onDelete={(id) => setDeleteId(id)}
             onEdit={(deal) => setEditDeal(deal)}

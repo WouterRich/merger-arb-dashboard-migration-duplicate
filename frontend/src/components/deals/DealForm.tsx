@@ -85,7 +85,7 @@ export default function DealForm({ deal, onSubmit, onClose }: DealFormProps) {
     let valid = true;
     if (annDisplay.trim()) {
       const iso = displayToIso(annDisplay);
-      if (!iso) { setAnnError("Use MM/DD/YYYY"); valid = false; }
+      if (!iso) { setAnnError("Please select a valid date"); valid = false; }
       else { set("announcement_date", iso); setAnnError(null); }
     } else {
       set("announcement_date", null);
@@ -94,7 +94,7 @@ export default function DealForm({ deal, onSubmit, onClose }: DealFormProps) {
 
     if (closeDisplay.trim()) {
       const iso = displayToIso(closeDisplay);
-      if (!iso) { setCloseError("Use MM/DD/YYYY"); valid = false; }
+      if (!iso) { setCloseError("Please select a valid date"); valid = false; }
       else { set("expected_close_date", iso); setCloseError(null); }
     } else {
       set("expected_close_date", null);
@@ -185,11 +185,11 @@ export default function DealForm({ deal, onSubmit, onClose }: DealFormProps) {
 
       <div className="form-row" style={{ marginBottom: 12 }}>
         <div className="form-group">
-          <label className="form-label">Announce Date (MM/DD/YYYY)</label>
+          <label className="form-label">Announce Date</label>
           <DateInput value={annDisplay} onChange={(v) => { setAnnDisplay(v); setAnnError(null); }} error={annError} />
         </div>
         <div className="form-group">
-          <label className="form-label">Expected Close (MM/DD/YYYY)</label>
+          <label className="form-label">Expected Close</label>
           <DateInput value={closeDisplay} onChange={(v) => { setCloseDisplay(v); setCloseError(null); }} error={closeError} />
         </div>
       </div>
