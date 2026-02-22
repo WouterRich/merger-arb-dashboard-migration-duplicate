@@ -1,7 +1,8 @@
-import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import type { SpreadRow, SpreadsTotals } from "../../types";
 import { StatusBadge } from "../common";
+import FilterDropdown from "../common/FilterDropdown";
 import {
   formatNumber,
   formatPct,
@@ -10,33 +11,10 @@ import {
   spreadColor,
   regionColor,
   humanize,
+  autoFormatDate,
+  displayToIso,
+  isoToDisplay,
 } from "../../utils/format";
-
-/* ── Auto-format date helper ─────────────────────────────────── */
-
-function autoFormatDate(raw: string): string {
-  const digits = raw.replace(/\D/g, "").slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-}
-
-function displayToIso(display: string): string | null {
-  const m = display.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!m) return null;
-  const [, mm, dd, yyyy] = m;
-  const mo = parseInt(mm, 10);
-  const dy = parseInt(dd, 10);
-  if (mo < 1 || mo > 12 || dy < 1 || dy > 31) return null;
-  return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
-}
-
-function isoToDisplay(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const p = iso.slice(0, 10).split("-");
-  if (p.length !== 3) return iso;
-  return `${p[1]}/${p[2]}/${p[0]}`;
-}
 
 /* ── Sort helpers ────────────────────────────────────────────── */
 
@@ -58,75 +36,6 @@ function cmp(a: unknown, b: unknown, dir: SortDir): number {
     return dir === "asc" ? a.localeCompare(b) : b.localeCompare(a);
   const na = Number(a), nb = Number(b);
   return dir === "asc" ? na - nb : nb - na;
-}
-
-/* ── Multi-select filter dropdown ────────────────────────────── */
-
-interface FilterDropdownProps {
-  label: string;
-  options: string[];
-  selected: Set<string>;
-  onChange: (next: Set<string>) => void;
-}
-
-function FilterDropdown({ label, options, selected, onChange }: FilterDropdownProps) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
-
-  const allSelected = selected.size === options.length;
-  const noneSelected = selected.size === 0;
-
-  function toggleAll() {
-    onChange(allSelected ? new Set() : new Set(options));
-  }
-
-  function toggle(val: string) {
-    const next = new Set(selected);
-    if (next.has(val)) next.delete(val);
-    else next.add(val);
-    onChange(next);
-  }
-
-  const filterActive = !allSelected;
-
-  return (
-    <div className="filter-dropdown" ref={ref}>
-      <button
-        className={`filter-btn${filterActive ? " filter-btn--active" : ""}`}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {label}
-        <span className="filter-arrow">{open ? "▴" : "▾"}</span>
-      </button>
-      {open && (
-        <div className="filter-menu">
-          <label className="filter-option filter-option--toggle" onClick={toggleAll}>
-            <span className={`filter-check${allSelected ? " checked" : noneSelected ? "" : " partial"}`}>
-              {allSelected ? "✔" : noneSelected ? "" : "–"}
-            </span>
-            <span>{allSelected ? "None" : "All"}</span>
-          </label>
-          <div className="filter-divider" />
-          {options.map((opt) => (
-            <label key={opt} className="filter-option" onClick={() => toggle(opt)}>
-              <span className={`filter-check${selected.has(opt) ? " checked" : ""}`}>
-                {selected.has(opt) ? "✔" : ""}
-              </span>
-              <span>{opt}</span>
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 /* ── Inline edit cell types ──────────────────────────────────── */

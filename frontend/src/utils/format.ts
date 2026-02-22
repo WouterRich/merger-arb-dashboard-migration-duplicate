@@ -145,3 +145,34 @@ export function humanize(str: string): string {
     .replace(/_/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+
+/* ── Inline date editing helpers ─────────────────────────────── */
+
+/** Auto-format a date string as the user types (MM/DD/YYYY). */
+export function autoFormatDate(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+/** Convert display format MM/DD/YYYY to ISO YYYY-MM-DD. */
+export function displayToIso(display: string): string | null {
+  if (!display.trim()) return null;
+  const m = display.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return null;
+  const [, mm, dd, yyyy] = m;
+  const mo = parseInt(mm, 10);
+  const dy = parseInt(dd, 10);
+  if (mo < 1 || mo > 12 || dy < 1 || dy > 31) return null;
+  return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+}
+
+/** Convert ISO YYYY-MM-DD to display format MM/DD/YYYY. */
+export function isoToDisplay(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const p = iso.slice(0, 10).split("-");
+  if (p.length !== 3) return iso;
+  return `${p[1]}/${p[2]}/${p[0]}`;
+}

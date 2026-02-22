@@ -235,4 +235,47 @@ class SpreadsOverviewResponse(BaseModel):
 
     spreads: list[SpreadRowResponse]
     totals: SpreadsTotalsResponse
-    deals_without_terms: list[dict]
+    deals_without_terms: list["DealWithoutTermsResponse"]
+
+
+class DealWithoutTermsResponse(BaseModel):
+    """A deal that has no spread terms configured yet."""
+
+    id: int
+    target_ticker: str | None
+    target_company: str
+
+
+class SpreadsDebugRow(BaseModel):
+    """Debug view of a single deal+terms join."""
+
+    deal_id: int
+    target_ticker: str | None
+    status: str | None
+    region: str | None
+    deal_currency: str | None
+    spread_on_break: float | None
+    announcement_date: str | None
+    expected_close_date: str | None
+    deal_type: str | None
+    terms_id: int
+    cash_terms: float | None
+    stock_terms: float | None
+    override_target: float | None
+    override_acquirer: float | None
+
+
+class SpreadsDebugResponse(BaseModel):
+    """Response from the spreads debug endpoint."""
+
+    deals: list[SpreadsDebugRow]
+    count: int
+
+
+@dataclass(frozen=True)
+class FundConfig:
+    """Fund-level settings used in spread calculations."""
+
+    fund_size: float = 0.0
+    risk_per_deal: float = 0.0
+    base_currency: str = "EUR"

@@ -503,14 +503,14 @@ def _fetch_filing_list(cik: str, limit: int = 200) -> list[FilingMetadata]:
 
 
 def _fetch_filing_text(doc_url: str) -> str:
-    """Fetch the full text of a filing document from SEC EDGAR."""
+    """Fetch the full text of a filing document from SEC EDGAR.
+
+    Raises on network errors — callers should handle exceptions.
+    """
     if not doc_url:
         return ""
 
-    try:
-        content, _ = _sec_get_bytes(doc_url, timeout=60)
-    except Exception as e:
-        return f"[Error fetching document: {e}]"
+    content, _ = _sec_get_bytes(doc_url, timeout=60)
 
     if _looks_like_html(content):
         return extract_text_from_sec_html(content)
@@ -584,12 +584,9 @@ def _fetch_exhibits_from_index_htm(
 
     try:
         html_content, _ = _sec_get_bytes(index_htm_url, timeout=20)
-    except Exception:
-        return []
-
-    try:
         soup = BeautifulSoup(html_content, "html.parser")
-    except Exception:
+    except Exception as e:
+        logger.debug("Could not parse index HTM at %s: %s", index_htm_url, e)
         return []
 
     tables = soup.find_all("table", class_="tableFile")
@@ -660,7 +657,8 @@ def _fetch_exhibits_from_index_json(base: str) -> list[ExhibitDocument]:
 
     try:
         data = _sec_get_json(json_url, timeout=15)
-    except Exception:
+    except Exception as e:
+        logger.debug("Could not fetch index JSON at %s: %s", json_url, e)
         return []
 
     items = data.get("directory", {}).get("item", [])
@@ -710,7 +708,8 @@ def extract_text_from_sec_html(html_content: str) -> str:
     """
     try:
         soup = BeautifulSoup(html_content, "html.parser")
-    except Exception:
+    except Exception as e:
+        logger.warning("HTML parsing failed, falling back to regex strip: %s", e)
         text = re.sub(r"<[^>]+>", " ", html_content)
         return re.sub(r"\s+", " ", text).strip()
 

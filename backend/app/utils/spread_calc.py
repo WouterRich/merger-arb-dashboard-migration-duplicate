@@ -8,7 +8,7 @@ All financial logic is preserved from v1.3 — only the types changed.
 
 from datetime import date, datetime, timedelta
 
-from app.api.schemas.spread import CarryComponents, SpreadResult
+from app.api.schemas.spread import CarryComponents, FundConfig, SpreadResult
 from app.core.logging import logger
 from app.models.deal import Deal
 from app.models.spread_terms import SpreadTerms
@@ -79,7 +79,7 @@ def compute_spreads(
     terms: SpreadTerms,
     target_px: float | None,
     acquirer_px: float | None,
-    fund_settings: dict,
+    fund_settings: FundConfig,
     rates_map: dict[tuple[str, str], float],
 ) -> SpreadResult | None:
     """Compute all spread metrics for a deal.
@@ -92,7 +92,7 @@ def compute_spreads(
         terms: Spread terms for this deal.
         target_px: Current target share price.
         acquirer_px: Current acquirer share price (None for cash deals).
-        fund_settings: Dict with fund_size, risk_per_deal, base_currency.
+        fund_settings: Fund-level configuration (size, risk budget, currency).
         rates_map: Dict mapping (rate_type, region_code) to rate values.
     """
     if not target_px or target_px <= 0:
@@ -198,7 +198,7 @@ def compute_spreads(
         impl_prob = 1 - (gross_spread / (gross_spread + abs(downside)))
 
     # Position sizing
-    risk_per_deal = fund_settings.get("risk_per_deal") or 0.0
+    risk_per_deal = fund_settings.risk_per_deal or 0.0
     max_shares = 0
     if downside and abs(downside) > 0 and fx_rate > 0:
         downside_eur = abs(downside) * fx_rate

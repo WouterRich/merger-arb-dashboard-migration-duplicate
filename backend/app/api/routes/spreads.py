@@ -8,6 +8,8 @@ from sqlmodel import Session, col, select
 from app.api.schemas.spread import (
     DealPriceCreate,
     DealPriceResponse,
+    DealWithoutTermsResponse,
+    FundConfig,
     FundRateCreate,
     FundRateResponse,
     FundSettingsResponse,
@@ -15,6 +17,8 @@ from app.api.schemas.spread import (
     SpreadRowResponse,
     SpreadTermsCreate,
     SpreadTermsResponse,
+    SpreadsDebugResponse,
+    SpreadsDebugRow,
     SpreadsOverviewResponse,
     SpreadsTotalsResponse,
 )
@@ -45,12 +49,12 @@ def _get_latest_prices(session: Session, deal_id: int) -> DealPrice | None:
     return session.exec(statement).first()
 
 
-def _get_fund_settings(session: Session) -> dict:
-    """Get fund settings as a plain dict, with defaults if unset."""
+def _get_fund_settings(session: Session) -> FundConfig:
+    """Get fund settings as a FundConfig, with defaults if unset."""
     row = session.get(FundSettings, 1)
     if row:
-        return {"fund_size": row.fund_size, "risk_per_deal": row.risk_per_deal, "base_currency": row.base_currency}
-    return {"fund_size": 0.0, "risk_per_deal": 0.0, "base_currency": "EUR"}
+        return FundConfig(fund_size=row.fund_size, risk_per_deal=row.risk_per_deal, base_currency=row.base_currency)
+    return FundConfig()
 
 
 def _get_rates_map(session: Session) -> dict[tuple[str, str], float]:
@@ -95,10 +99,10 @@ def _upsert_prices(
 # ── Debug endpoint ───────────────────────────────────────────────
 
 
-@router.get("/debug")
+@router.get("/debug", response_model=SpreadsDebugResponse)
 def spreads_debug(
     session: Session = Depends(get_session),
-) -> dict:
+) -> SpreadsDebugResponse:
     """Return raw deal data for debugging missing fields."""
     statement = (
         select(Deal, SpreadTerms)
@@ -108,23 +112,23 @@ def spreads_debug(
     rows = session.exec(statement).all()
     result = []
     for deal, terms in rows:
-        result.append({
-            "deal_id": deal.id,
-            "target_ticker": deal.target_ticker,
-            "status": deal.status,
-            "region": deal.region,
-            "deal_currency": deal.deal_currency,
-            "spread_on_break": deal.spread_on_break,
-            "announcement_date": str(deal.announcement_date) if deal.announcement_date else None,
-            "expected_close_date": str(deal.expected_close_date) if deal.expected_close_date else None,
-            "deal_type": deal.deal_type,
-            "terms_id": terms.id,
-            "cash_terms": terms.cash_terms,
-            "stock_terms": terms.stock_terms,
-            "override_target": terms.price_override_target,
-            "override_acquirer": terms.price_override_acquirer,
-        })
-    return {"deals": result, "count": len(result)}
+        result.append(SpreadsDebugRow(
+            deal_id=deal.id,
+            target_ticker=deal.target_ticker,
+            status=deal.status,
+            region=deal.region,
+            deal_currency=deal.deal_currency,
+            spread_on_break=deal.spread_on_break,
+            announcement_date=str(deal.announcement_date) if deal.announcement_date else None,
+            expected_close_date=str(deal.expected_close_date) if deal.expected_close_date else None,
+            deal_type=deal.deal_type,
+            terms_id=terms.id,
+            cash_terms=terms.cash_terms,
+            stock_terms=terms.stock_terms,
+            override_target=terms.price_override_target,
+            override_acquirer=terms.price_override_acquirer,
+        ))
+    return SpreadsDebugResponse(deals=result, count=len(result))
 
 
 # ── Spreads overview (computed) ──────────────────────────────────
@@ -153,7 +157,7 @@ def spreads_overview(
     ).all()
     has_terms = {terms.deal_id for _, terms in rows}
     deals_without_terms = [
-        {"id": d.id, "target_ticker": d.target_ticker, "target_company": d.target_company}
+        DealWithoutTermsResponse(id=d.id, target_ticker=d.target_ticker, target_company=d.target_company)
         for d in all_active
         if d.id not in has_terms
     ]

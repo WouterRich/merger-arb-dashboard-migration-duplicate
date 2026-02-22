@@ -1,7 +1,7 @@
 """Deal model — the master record for each M&A transaction."""
 
 from datetime import date, datetime
-from typing import Optional
+from typing import Optional  # Required for SQLModel Relationship forward references
 
 import sqlalchemy as sa
 from sqlmodel import Field, Relationship, SQLModel
