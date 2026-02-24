@@ -10,6 +10,7 @@ import {
   regionColor,
   authorityColor,
 } from "../../utils/format";
+import { DateInput, isoToDisplay, displayToIso } from "../common/DateInput";
 
 /* ── Sort helpers ──────────────────────────────────────────────── */
 
@@ -135,8 +136,7 @@ export default function DealTable({
   ) {
     setEditingCell({ dealId, field });
     if (field === "expected_close_date") {
-      // Store ISO (YYYY-MM-DD) directly for native date input
-      setEditValue((currentValue as string) || "");
+      setEditValue(isoToDisplay(currentValue as string | null));
     } else {
       setEditValue(currentValue != null ? String(currentValue) : "");
     }
@@ -148,8 +148,8 @@ export default function DealTable({
 
     let patch: DealUpdate;
     if (field === "expected_close_date") {
-      // editValue is already ISO from native date input
-      patch = { expected_close_date: editValue || null };
+      const iso = displayToIso(editValue);
+      patch = { expected_close_date: iso };
     } else {
       const num = parseFloat(editValue);
       patch = { spread_on_break: isNaN(num) ? null : num };
@@ -309,12 +309,11 @@ export default function DealTable({
                     }
                   >
                     {isEditingClose ? (
-                      <input
+                      <DateInput
                         className="inline-input"
-                        type="date"
                         value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={commitEdit}
+                        onChange={setEditValue}
+                        onBlurCommit={commitEdit}
                         onKeyDown={handleKeyDown}
                         autoFocus
                       />

@@ -29,7 +29,7 @@
   --blue-dim: rgba(53, 114, 232, 0.08);
 
   --font-body: "DM Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+  --font-mono: "Roboto Mono", "Fira Code", monospace;
 
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -801,8 +801,22 @@ th.sortable:hover {
 }
 .pdf-viewer {
   width: 100%;
-  height: 600px;
+  height: 85vh;
+  min-height: 700px;
   border: none;
+}
+
+/* ── Table footer cells (must match tbody td styling) ─────────── */
+tfoot td {
+  padding: 6px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+tfoot td.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
 }
 
 /* ── Spreads totals row ───────────────────────────────────────── */
@@ -1543,5 +1557,90 @@ th.sortable:hover {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* ── SEC Fetch Freshness Indicator ───────────────────────────── */
+.sec-freshness {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+.sec-freshness__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.sec-freshness--fresh {
+  color: #059669;
+  background: rgba(5, 150, 105, 0.12);
+}
+.sec-freshness--fresh .sec-freshness__dot {
+  background: #059669;
+  box-shadow: 0 0 6px rgba(5, 150, 105, 0.5);
+}
+.sec-freshness--stale {
+  color: #d97706;
+  background: rgba(217, 119, 6, 0.12);
+}
+.sec-freshness--stale .sec-freshness__dot {
+  background: #d97706;
+  box-shadow: 0 0 6px rgba(217, 119, 6, 0.5);
+}
+.sec-freshness--old {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.12);
+}
+.sec-freshness--old .sec-freshness__dot {
+  background: #dc2626;
+  box-shadow: 0 0 6px rgba(220, 38, 38, 0.5);
+}
+.sec-freshness--never {
+  color: var(--text-muted);
+  background: rgba(107, 114, 128, 0.12);
+}
+.sec-freshness--never .sec-freshness__dot {
+  background: var(--text-muted);
+}
+
+/* ── File indicator in research table ────────────────────────── */
+.file-indicator {
+  text-decoration: none;
+  font-size: 1rem;
+  line-height: 1;
+  flex-shrink: 0;
+  opacity: 0.8;
+  transition: opacity 0.15s;
+}
+.file-indicator:hover {
+  opacity: 1;
+}
+
+/* ── Drag & drop overlay ─────────────────────────────────────── */
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(59, 130, 246, 0.08);
+  border: 2px dashed #3b82f6;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.drop-overlay__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #3b82f6;
+  font-size: 0.9rem;
   font-weight: 600;
 }

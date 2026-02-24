@@ -64,6 +64,37 @@ export async function deleteResearchItem(itemId: number): Promise<void> {
   await api.delete(`/research/item/${itemId}`);
 }
 
+/** Upload a file as a research item with automatic text extraction. */
+export async function uploadResearchFile(
+  dealId: number,
+  file: File,
+  title?: string,
+  researchType?: string,
+): Promise<ResearchItem> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const params: Record<string, string> = {};
+  if (title) params.title = title;
+  if (researchType) params.research_type = researchType;
+
+  const { data } = await api.post<ResearchItem>(
+    `/research/${dealId}/upload`,
+    formData,
+    {
+      headers: { "Content-Type": "multipart/form-data" },
+      params,
+    },
+  );
+  return data;
+}
+
+/** Returns the URL to view/download a research file. */
+export function researchFileUrl(itemId: number): string {
+  const baseUrl = api.defaults.baseURL ?? "/api/v1";
+  return `${baseUrl}/research/item/${itemId}/file`;
+}
+
 /** Fetch SEC EDGAR filings for a deal (target + acquirer). */
 export async function fetchSecFilings(
   dealId: number,

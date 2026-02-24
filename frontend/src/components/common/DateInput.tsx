@@ -1,34 +1,36 @@
 /**
- * Native HTML date input with MM/DD/YYYY ↔ ISO conversion.
+ * Text-based date input with MM/DD/YYYY formatting.
  *
- * Uses `<input type="date">` for proper segment editing, keyboard
- * navigation, and native date-picker.  The component accepts and
- * emits MM/DD/YYYY strings to keep callers unchanged.
+ * Uses `<input type="text">` so the display is always MM/DD/YYYY
+ * regardless of browser locale.  Clicking on a segment (month,
+ * day, year) selects that segment.  On initial focus the month
+ * segment is always selected first.
  */
 
+import { useState, useEffect, useRef } from "react";
+import { autoFormatDate } from "../../utils/format";
+
 interface DateInputProps {
-  value: string;                   // MM/DD/YYYY display format
+  value: string;                    // MM/DD/YYYY display format
   onChange: (value: string) => void; // emits MM/DD/YYYY display format
   placeholder?: string;
   className?: string;
   error?: string | null;
+  /** Called on blur AFTER internal state sync. Use for inline commit. */
+  onBlurCommit?: () => void;
+  /** Keyboard handler — use for Enter/Escape in inline editing. */
+  onKeyDown?: (e: React.KeyboardEvent) => void;
+  /** Auto-focus the input when mounted (for inline editing). */
+  autoFocus?: boolean;
 }
 
-/** MM/DD/YYYY → YYYY-MM-DD (for native input). */
-function toIso(display: string): string {
-  if (!display.trim()) return "";
-  const m = display.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!m) return "";
-  const [, mm, dd, yyyy] = m;
-  return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
-}
-
-/** YYYY-MM-DD → MM/DD/YYYY (for callers). */
-function toDisplay(iso: string): string {
-  if (!iso) return "";
-  const p = iso.split("-");
-  if (p.length !== 3) return "";
-  return `${p[1]}/${p[2]}/${p[0]}`;
+/** Select the MM, DD, or YYYY segment based on cursor position. */
+function selectSegment(input: HTMLInputElement, pos: number): void {
+  let start: number, end: number;
+  if (pos <= 2)       { start = 0; end = 2; }
+  else if (pos <= 5)  { start = 3; end = 5; }
+  else                { start = 6; end = 10; }
+  requestAnimationFrame(() => input.setSelectionRange(start, end));
 }
 
 export function DateInput({
@@ -36,20 +38,58 @@ export function DateInput({
   onChange,
   className = "form-input",
   error,
+  placeholder = "MM/DD/YYYY",
+  onBlurCommit,
+  onKeyDown,
+  autoFocus,
 }: DateInputProps) {
-  const isoValue = toIso(value);
+  const [local, setLocal] = useState(value);
+  const ref = useRef<HTMLInputElement>(null);
+
+  // Sync when external value changes
+  useEffect(() => { setLocal(value); }, [value]);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    onChange(toDisplay(e.target.value));
+    const formatted = autoFormatDate(e.target.value);
+    setLocal(formatted);
+    if (formatted.length === 10 || formatted === "") {
+      onChange(formatted);
+    }
+  }
+
+  function handleBlur() {
+    onChange(local);
+    if (onBlurCommit) onBlurCommit();
+  }
+
+  function handleFocus() {
+    // On focus (including autoFocus), always start at month segment
+    if (ref.current) selectSegment(ref.current, 0);
+  }
+
+  function handleClick(e: React.MouseEvent<HTMLInputElement>) {
+    // On click, select the segment the user clicked on
+    const input = e.currentTarget;
+    const pos = input.selectionStart ?? 0;
+    if (local.length === 10) selectSegment(input, pos);
   }
 
   return (
-    <div>
+    <div style={{ display: "contents" }}>
       <input
+        ref={ref}
         className={className}
-        type="date"
-        value={isoValue}
+        type="text"
+        inputMode="numeric"
+        value={local}
         onChange={handleChange}
+        onBlur={handleBlur}
+        onFocus={handleFocus}
+        onClick={handleClick}
+        onKeyDown={onKeyDown}
+        placeholder={placeholder}
+        maxLength={10}
+        autoFocus={autoFocus}
       />
       {error && (
         <span style={{ color: "var(--red)", fontSize: "0.72rem", marginTop: 2, display: "block" }}>

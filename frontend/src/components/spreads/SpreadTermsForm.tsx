@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SpreadTerms, SpreadTermsCreate } from "../../types";
 import { Modal } from "../common";
+import { DateInput, isoToDisplay, displayToIso } from "../common/DateInput";
 
 interface SpreadTermsFormProps {
   dealId: number;
@@ -221,12 +222,10 @@ export default function SpreadTermsForm({
         </div>
         <div className="form-group">
           <label className="form-label">Next Div Date (target)</label>
-          <input
-            className="form-input"
-            type="date"
-            value={form.next_div_date_target ?? ""}
-            onChange={(e) =>
-              set("next_div_date_target", e.target.value || null)
+          <DateInput
+            value={isoToDisplay(form.next_div_date_target)}
+            onChange={(v) =>
+              set("next_div_date_target", displayToIso(v))
             }
           />
         </div>
@@ -263,12 +262,10 @@ export default function SpreadTermsForm({
         </div>
         <div className="form-group">
           <label className="form-label">Next Div Date (acq)</label>
-          <input
-            className="form-input"
-            type="date"
-            value={form.next_div_date_acq ?? ""}
-            onChange={(e) =>
-              set("next_div_date_acq", e.target.value || null)
+          <DateInput
+            value={isoToDisplay(form.next_div_date_acq)}
+            onChange={(v) =>
+              set("next_div_date_acq", displayToIso(v))
             }
           />
         </div>

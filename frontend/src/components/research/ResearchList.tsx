@@ -6,6 +6,7 @@ import type {
 } from "../../types";
 import { Modal } from "../common";
 import { formatDate } from "../../utils/format";
+import { DateInput, displayToIso } from "../common/DateInput";
 
 /* ── Filing type badge colors ────────────────────────────────────── */
 
@@ -343,7 +344,7 @@ export function ResearchForm({ onSubmit, onClose }: ResearchFormProps) {
       research_type: researchType,
       url: url || null,
       source_name: sourceName || null,
-      date_published: datePublished || null,
+      date_published: displayToIso(datePublished),
       filing_type: filingType || null,
     });
     setSaving(false);
@@ -423,11 +424,9 @@ export function ResearchForm({ onSubmit, onClose }: ResearchFormProps) {
         </div>
         <div className="form-group">
           <label className="form-label">Date Published</label>
-          <input
-            className="form-input"
-            type="date"
+          <DateInput
             value={datePublished}
-            onChange={(e) => setDatePublished(e.target.value)}
+            onChange={setDatePublished}
           />
         </div>
       </div>

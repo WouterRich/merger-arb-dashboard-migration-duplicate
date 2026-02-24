@@ -13,8 +13,10 @@ import {
   listResearchItems,
   createResearchItem,
   deleteResearchItem,
+  updateResearchItem,
   fetchSecFilings,
   getTypeCounts,
+  uploadResearchFile,
 } from "../api/research";
 import {
   listCalendarEvents,
@@ -56,6 +58,7 @@ import type {
   RegulatoryFilingCreate,
   RegulatoryFilingUpdate,
   ResearchItemCreate,
+  ResearchItemUpdate,
   SECFetchResponse,
 } from "../types";
 
@@ -90,6 +93,7 @@ export default function DealDetailPage() {
     null,
   );
   const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
+  const [uploadLoading, setUploadLoading] = useState(false);
 
   // Analysis state
   const [analysis, setAnalysis] = useState<DealAnalysis | null>(null);
@@ -161,6 +165,25 @@ export default function DealDetailPage() {
   async function handleDeleteResearch(itemId: number) {
     await deleteResearchItem(itemId);
     refetchResearch();
+    refreshTypeCounts();
+  }
+
+  async function handleEditResearch(itemId: number, data: ResearchItemUpdate) {
+    await updateResearchItem(itemId, data);
+    refetchResearch();
+    refreshTypeCounts();
+  }
+
+  async function handleUploadResearchFile(file: File) {
+    setUploadLoading(true);
+    try {
+      await uploadResearchFile(id, file);
+      refetchResearch();
+      refreshTypeCounts();
+    } catch (err) {
+      console.error("File upload failed:", err);
+    }
+    setUploadLoading(false);
   }
 
   async function handleAddEvent(data: CalendarEventCreate) {
@@ -250,7 +273,6 @@ export default function DealDetailPage() {
     setAnalysis(updated);
     setNotes(updated.analysis_text ?? notes);
     setUploading(false);
-    // Reset file input
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
@@ -340,12 +362,7 @@ export default function DealDetailPage() {
           <SummaryCard
             label="Target CIK"
             value={
-              <span
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "0.78rem",
-                }}
-              >
+              <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>
                 {deal.target_cik}
               </span>
             }
@@ -355,12 +372,7 @@ export default function DealDetailPage() {
           <SummaryCard
             label="Acquirer CIK"
             value={
-              <span
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "0.78rem",
-                }}
-              >
+              <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>
                 {deal.acquirer_cik}
               </span>
             }
@@ -496,13 +508,7 @@ export default function DealDetailPage() {
               <span className="text-muted" style={{ fontSize: "0.82rem" }}>
                 {research?.length ?? 0} items
                 {deal.target_cik && (
-                  <span
-                    style={{
-                      marginLeft: 8,
-                      fontSize: "0.72rem",
-                      opacity: 0.7,
-                    }}
-                  >
+                  <span style={{ marginLeft: 8, fontSize: "0.72rem", opacity: 0.7 }}>
                     CIK: {deal.target_cik}
                   </span>
                 )}
@@ -517,13 +523,16 @@ export default function DealDetailPage() {
             <ResearchList
               items={research ?? []}
               onDelete={handleDeleteResearch}
+              onEdit={handleEditResearch}
               onAdd={() => setShowResearchForm(true)}
               onFetchSec={handleFetchSec}
+              onUploadFile={handleUploadResearchFile}
               fetchLoading={secFetchLoading}
               fetchResult={secFetchResult}
               lastSecFetch={deal.last_sec_fetch}
               hasCik={!!deal.target_cik || !!deal.acquirer_cik}
               typeCounts={typeCounts}
+              uploadLoading={uploadLoading}
             />
           </div>
         )}
@@ -562,14 +571,11 @@ export default function DealDetailPage() {
                 + Add
               </button>
             </div>
-
-            {/* Gantt timeline */}
             {regulatory && regulatory.length > 0 && presets && (
               <div style={{ marginBottom: 16 }}>
                 <RegulatoryGantt filings={regulatory} presets={presets} />
               </div>
             )}
-
             <RegulatoryTable
               filings={regulatory ?? []}
               presets={presets ?? []}

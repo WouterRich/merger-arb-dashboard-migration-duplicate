@@ -211,3 +211,22 @@ export function isoToDisplay(iso: string | null | undefined): string {
   if (p.length !== 3) return iso;
   return `${p[1]}/${p[2]}/${p[0]}`;
 }
+
+/**
+ * Select the MM, DD, or YYYY segment of a date text input
+ * based on cursor position.  Format: MM/DD/YYYY
+ *   positions 0–2 → month, 3–5 → day, 6–10 → year
+ */
+export function selectDateSegment(input: HTMLInputElement): void {
+  const pos = input.selectionStart ?? 0;
+  let start: number, end: number;
+  if (pos <= 2) {
+    start = 0; end = 2;
+  } else if (pos <= 5) {
+    start = 3; end = 5;
+  } else {
+    start = 6; end = 10;
+  }
+  // Use requestAnimationFrame so selection happens after React's re-render
+  requestAnimationFrame(() => input.setSelectionRange(start, end));
+}

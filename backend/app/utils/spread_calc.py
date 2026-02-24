@@ -144,8 +144,11 @@ def compute_spreads(
     # ── Funding & borrow depend on deal type ──────────────────────
     #
     # Cash deal:  long target only → fund full exposure, no borrow
-    # Stock deal: long target + short acquirer → netted, no funding; borrow on short
-    # Combo deal: long target + short acquirer (stock part) → fund cash portion; borrow on short
+    # Stock deal: long target + short acquirer → fully hedged, no funding;
+    #             borrow on short leg only
+    # Combo deal: long/short part same as stock (borrow on short);
+    #             remaining unhedged long exposure (target_px − stock value)
+    #             funded at currency funding rate from fund settings
     #
     stock_value_per_share = (terms.stock_terms or 0.0) * (acquirer_px or 0.0)
 
@@ -154,13 +157,14 @@ def compute_spreads(
         funding_cost = target_px * funding_rate * (days / 365) if days else 0.0
         borrow_cost = 0.0
     elif deal_type == "stock":
-        # Long/short fully netted — no funding; pay borrow on short leg
+        # Long/short fully hedged — no funding; pay borrow on short leg
         funding_cost = 0.0
         borrow_cost = stock_value_per_share * borrow_rate * (days / 365) if days else 0.0
     else:
-        # Combo: fund the cash exposure only; borrow on the short (stock) leg
-        cash_exposure = terms.cash_terms or 0.0
-        funding_cost = cash_exposure * funding_rate * (days / 365) if days else 0.0
+        # Combo: borrow on the short (stock) leg, same as stock deal;
+        # fund the remaining unhedged long exposure at currency funding rate
+        remaining_long = max(target_px - stock_value_per_share, 0.0)
+        funding_cost = remaining_long * funding_rate * (days / 365) if days else 0.0
         borrow_cost = stock_value_per_share * borrow_rate * (days / 365) if days else 0.0
 
     # Target dividends (net of WHT)

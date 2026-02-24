@@ -12,6 +12,7 @@ import {
   regionColor,
   humanize,
 } from "../../utils/format";
+import { DateInput, isoToDisplay, displayToIso } from "../common/DateInput";
 
 /* ── Sort helpers ────────────────────────────────────────────── */
 
@@ -198,8 +199,8 @@ export default function SpreadsTable({
         }
       }
     } else if (type === "expected_close_date") {
-      // editValue is already ISO (YYYY-MM-DD) from native date input
-      if (val) onQuickEdit(dealId, "expected_close_date", val);
+      const iso = displayToIso(val);
+      if (iso) onQuickEdit(dealId, "expected_close_date", iso);
     } else if (type === "spread_on_break") {
       const num = parseFloat(val);
       if (!isNaN(num)) onQuickEdit(dealId, "spread_on_break", String(num));
@@ -461,13 +462,18 @@ export default function SpreadsTable({
                   <td className="editable-cell"
                     onDoubleClick={() =>
                       startEdit({ type: "expected_close_date", dealId: row.deal_id },
-                        row.expected_close_date || "")
+                        isoToDisplay(row.expected_close_date))
                     }
                   >
                     {isEditingCell("expected_close_date", row.deal_id) ? (
-                      <input className="inline-input" type="date" value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={commitEdit} onKeyDown={handleKeyDown} autoFocus />
+                      <DateInput
+                        className="inline-input"
+                        value={editValue}
+                        onChange={setEditValue}
+                        onBlurCommit={commitEdit}
+                        onKeyDown={handleKeyDown}
+                        autoFocus
+                      />
                     ) : (
                       <span className="editable-value">{formatDate(row.expected_close_date)}</span>
                     )}

@@ -1,11 +1,13 @@
 """Research items API — CRUD for documents, filings, and articles attached to deals.
 
-Includes SEC EDGAR integration for automatic filing fetching.
+Includes SEC EDGAR integration for automatic filing fetching
+and file upload with automatic text extraction.
 """
 
 from datetime import date, datetime
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, UploadFile, File
 from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
@@ -14,14 +16,22 @@ from app.api.schemas.common import (
     ResearchItemResponse,
     ResearchItemUpdate,
 )
+from app.core.config import get_settings
 from app.core.database import get_session
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.core.logging import logger
 from app.models.deal import Deal
 from app.models.research_item import ResearchItem
 from app.utils.cik_lookup import (
     extract_stock_ticker,
     resolve_cik,
+)
+from app.utils.file_processor import (
+    ALLOWED_EXTENSIONS,
+    MAX_FILE_SIZE_BYTES,
+    extract_text,
+    safe_filename,
+    validate_file,
 )
 from app.utils.sec_fetcher import fetch_sec_filings_for_deal
 
@@ -171,14 +181,139 @@ def delete_research_item(
     item_id: int,
     session: Session = Depends(get_session),
 ) -> None:
-    """Delete a research item."""
+    """Delete a research item and its associated file (if any)."""
     item = session.get(ResearchItem, item_id)
     if not item:
         raise NotFoundError("ResearchItem", item_id)
 
+    # Clean up file from disk
+    if item.file_path:
+        file_path = Path(item.file_path)
+        if file_path.exists():
+            file_path.unlink()
+            logger.info("Deleted file: %s", file_path)
+
     session.delete(item)
     session.commit()
     logger.info("Deleted research item %d", item_id)
+
+
+# ── File upload ─────────────────────────────────────────────────
+
+
+@router.post("/{deal_id}/upload", response_model=ResearchItemResponse, status_code=201)
+async def upload_research_file(
+    deal_id: int,
+    file: UploadFile = File(...),
+    title: str | None = Query(None, description="Optional title override"),
+    research_type: str = Query("document", description="Research type"),
+    session: Session = Depends(get_session),
+) -> ResearchItemResponse:
+    """Upload a file as a research item with automatic text extraction.
+
+    Supported formats: PDF, DOCX, TXT, MD, CSV, HTML, PNG, JPG.
+    Text is automatically extracted from PDF, DOCX, and text files.
+    """
+    deal = session.get(Deal, deal_id)
+    if not deal:
+        raise NotFoundError("Deal", deal_id)
+
+    filename = file.filename or "upload"
+
+    # Read file content to check size
+    contents = await file.read()
+    file_size = len(contents)
+
+    # Validate file type and size
+    try:
+        ext = validate_file(filename, file_size)
+    except ValueError as exc:
+        raise ValidationError(str(exc))
+
+    # Create the research item first (to get an ID for the filename)
+    item_title = title or Path(filename).stem.replace("_", " ").replace("-", " ")
+    item = ResearchItem(
+        deal_id=deal_id,
+        title=item_title,
+        research_type=research_type,
+        file_type=ext.lstrip("."),
+        file_size=file_size,
+        source_name="File upload",
+    )
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+
+    # Save file to disk
+    settings = get_settings()
+    research_dir = Path(settings.upload_dir) / "research" / str(deal_id)
+    research_dir.mkdir(parents=True, exist_ok=True)
+
+    safe_name = safe_filename(filename, deal_id, item.id)
+    dest = research_dir / safe_name
+    dest.write_bytes(contents)
+
+    # Extract text content
+    text_content = extract_text(dest)
+
+    # Update item with file path and extracted text
+    item.file_path = str(dest)
+    if text_content:
+        item.text_content = text_content
+
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+
+    logger.info(
+        "Uploaded research file for deal %d: %s (%d bytes, %d chars extracted)",
+        deal_id,
+        safe_name,
+        file_size,
+        len(text_content),
+    )
+    return ResearchItemResponse.model_validate(item)
+
+
+@router.get("/item/{item_id}/file")
+def serve_research_file(
+    item_id: int,
+    session: Session = Depends(get_session),
+):
+    """Serve an uploaded research file for inline viewing or download."""
+    from fastapi.responses import FileResponse
+
+    item = session.get(ResearchItem, item_id)
+    if not item or not item.file_path:
+        raise NotFoundError("Research file", item_id)
+
+    file_path = Path(item.file_path)
+    if not file_path.exists():
+        raise NotFoundError("Research file on disk", item_id)
+
+    # Determine media type
+    media_types = {
+        ".pdf": "application/pdf",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".doc": "application/msword",
+        ".txt": "text/plain",
+        ".md": "text/markdown",
+        ".csv": "text/csv",
+        ".html": "text/html",
+        ".htm": "text/html",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+    }
+    suffix = file_path.suffix.lower()
+    media_type = media_types.get(suffix, "application/octet-stream")
+
+    return FileResponse(
+        path=str(file_path),
+        media_type=media_type,
+        filename=file_path.name,
+        headers={"Content-Disposition": f'inline; filename="{file_path.name}"'},
+    )
 
 
 # ── SEC EDGAR integration ────────────────────────────────────────

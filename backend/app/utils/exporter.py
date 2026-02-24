@@ -5,6 +5,7 @@ Produces a ZIP with:
   PROMPT_2_Calendar_Events.txt  - Calendar extraction prompt, pre-filled
   RESEARCH_CONTENT.txt          - Single file: deal summary + ALL filing texts + uploaded text
   uploaded_files/               - Original uploaded files (PDF, DOCX, etc.)
+  pdf_files/                    - All PDF files separately (for direct AI upload)
   README.txt                    - Step-by-step AI workflow instructions
 """
 
@@ -13,6 +14,7 @@ import os
 import re
 import zipfile
 from datetime import datetime
+from pathlib import Path
 
 from app.core.logging import logger
 from app.models.calendar_event import CalendarEvent
@@ -33,6 +35,25 @@ def _safe_filename(title: str, max_len: int = 60) -> str:
     """Create a safe filename from a title string."""
     safe = re.sub(r"[^\w\s-]", "", title[:max_len]).strip()
     return re.sub(r"\s+", "_", safe) or "document"
+
+
+def _resolve_file_path(file_path: str, upload_dir: str) -> str | None:
+    """Resolve a research item's file_path to an actual path on disk.
+
+    Handles both cases:
+      - file_path is already a full/relative path (e.g. ``uploads/research/1/file.pdf``)
+      - file_path is relative to upload_dir (legacy)
+
+    Returns the resolved path if the file exists, else None.
+    """
+    if os.path.exists(file_path):
+        return file_path
+
+    joined = os.path.join(upload_dir, file_path)
+    if os.path.exists(joined):
+        return joined
+
+    return None
 
 
 def _build_placeholders(deal: Deal) -> dict[str, str]:
@@ -78,32 +99,20 @@ def export_deal(
     upload_dir: str,
     prompt_getter: "callable",
 ) -> io.BytesIO:
-    """Export a deal as an AI-chatbot-optimised ZIP package.
-
-    Args:
-        deal: The Deal record.
-        items: All research items for the deal.
-        events: All calendar events for the deal.
-        analysis: The deal analysis (if any).
-        upload_dir: Path to the uploads directory.
-        prompt_getter: Callable(prompt_key) -> prompt_text string.
-
-    Returns:
-        BytesIO buffer containing the ZIP file.
-    """
+    """Export a deal as an AI-chatbot-optimised ZIP package."""
     ticker = _clean_ticker(deal.target_ticker)
     placeholders = _build_placeholders(deal)
 
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
 
-        # 1. Deal Analysis prompt (pre-filled from DB or defaults)
+        # 1. Deal Analysis prompt
         prompt_deal = _get_filled_prompt(
             "deal_analysis", deal.region or "NA", placeholders, prompt_getter,
         )
         zf.writestr("PROMPT_1_Deal_Analysis.txt", prompt_deal)
 
-        # 2. Calendar Events prompt (pre-filled)
+        # 2. Calendar Events prompt
         prompt_cal = _get_filled_prompt(
             "calendar_events", deal.region or "NA", placeholders, prompt_getter,
         )
@@ -113,23 +122,42 @@ def export_deal(
         context = _build_research_context(deal, items, events, analysis)
         zf.writestr("RESEARCH_CONTENT.txt", context)
 
-        # 4. Original uploaded files
+        # 4. Original uploaded files + separate PDF folder
         uploaded_items = [i for i in items if i.file_path]
-        for item in uploaded_items:
-            src_path = os.path.join(upload_dir, item.file_path)
-            if os.path.exists(src_path):
-                ext = item.file_type or "bin"
-                safe_title = _safe_filename(item.title, 60)
-                zf.write(src_path, f"uploaded_files/{safe_title}.{ext}")
+        pdf_count = 0
 
-        # 5. README with step-by-step instructions
-        readme = _build_readme(deal, items, uploaded_items)
+        for item in uploaded_items:
+            resolved = _resolve_file_path(item.file_path, upload_dir)
+            if not resolved:
+                logger.warning(
+                    "File not found for research item %d: %s",
+                    item.id, item.file_path,
+                )
+                continue
+
+            ext = item.file_type or "bin"
+            safe_title = _safe_filename(item.title, 60)
+            zip_name = f"{safe_title}.{ext}"
+
+            # Add to uploaded_files/
+            zf.write(resolved, f"uploaded_files/{zip_name}")
+
+            # Also add PDFs to pdf_files/ for easy AI upload
+            if ext.lower() == "pdf":
+                zf.write(resolved, f"pdf_files/{zip_name}")
+                pdf_count += 1
+
+        if pdf_count > 0:
+            logger.info("Included %d PDF(s) in pdf_files/ folder", pdf_count)
+
+        # 5. README
+        readme = _build_readme(deal, items, uploaded_items, pdf_count)
         zf.writestr("README.txt", readme)
 
     zip_buffer.seek(0)
     logger.info(
-        "Exported deal %d (%s): %d research items, %d events",
-        deal.id, ticker, len(items), len(events),
+        "Exported deal %d (%s): %d research items, %d events, %d PDFs",
+        deal.id, ticker, len(items), len(events), pdf_count,
     )
     return zip_buffer
 
@@ -147,7 +175,6 @@ def _get_filled_prompt(
     template = prompt_getter(key)
 
     if not template:
-        # Fallback to defaults
         from app.utils.default_prompts import ALL_DEFAULT_PROMPTS
         entry = ALL_DEFAULT_PROMPTS.get(key)
         template = entry[1] if entry else ""
@@ -155,7 +182,6 @@ def _get_filled_prompt(
     try:
         return template.format(**placeholders)
     except KeyError:
-        # If template has placeholders we don't have, return as-is
         return template
 
 
@@ -307,7 +333,7 @@ def _build_research_context(
             lines.append("--- FILES WITHOUT EXTRACTABLE TEXT ---")
             lines.append(
                 "(Upload these separately to the AI chatbot "
-                "from the uploaded_files/ folder)"
+                "from the uploaded_files/ or pdf_files/ folder)"
             )
             lines.append("")
             for item in uploaded_no_text:
@@ -387,6 +413,7 @@ def _build_readme(
     deal: Deal,
     items: list[ResearchItem],
     uploaded_items: list[ResearchItem],
+    pdf_count: int = 0,
 ) -> str:
     """Build the README.txt with workflow instructions."""
     ticker = _clean_ticker(deal.target_ticker)
@@ -402,64 +429,92 @@ def _build_readme(
     if has_uploads_without_text:
         upload_note = "\n   - Each file from uploaded_files/ folder"
 
-    return f"""M&A RESEARCH EXPORT - AI ANALYSIS PACKAGE
-{'=' * 55}
-Deal: {target} ({ticker})
-Acquirer: {deal.acquirer_company or 'N/A'}
-Export: {datetime.now().strftime('%Y-%m-%d %H:%M')}
+    pdf_contents_line = ""
+    if pdf_count > 0:
+        pdf_contents_line = (
+            f"  pdf_files/                    {pdf_count} PDF(s) "
+            "for direct AI upload\n"
+        )
 
-CONTENTS:
-  PROMPT_1_Deal_Analysis.txt    Full merger arb prompt (pre-filled)
-  PROMPT_2_Calendar_Events.txt  Calendar extraction prompt (pre-filled)
-  RESEARCH_CONTENT.txt          All text: deal info + {sec_count} SEC filings + uploaded text
-  uploaded_files/               {upload_count} original file(s) (PDF, DOCX, etc.)
-  README.txt                    This file
+    pdf_upload_note = ""
+    if pdf_count > 0:
+        pdf_upload_note = (
+            "\n   - PDF files from pdf_files/ folder "
+            "(for direct AI analysis)"
+        )
 
-{'=' * 55}
-WORKFLOW A: DEAL / REGULATORY ANALYSIS (Deep Research)
-{'=' * 55}
+    pdf_note_section = ""
+    if pdf_count > 0:
+        pdf_note_section = (
+            f"\n- pdf_files/ contains {pdf_count} PDF(s) separately "
+            "for convenience.\n"
+            "  Upload these directly to AI chatbots that accept PDF input.\n"
+        )
 
-Step 1. Open ChatGPT Deep Research (or Claude, etc.)
+    separator = "=" * 55
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-Step 2. Upload files:
-   - RESEARCH_CONTENT.txt  (contains ALL text content){upload_note}
-
-Step 3. Copy the FULL contents of PROMPT_1_Deal_Analysis.txt
-
-Step 4. Paste as your message and send
-
-Step 5. When complete, copy the AI output
-
-Step 6. Dashboard -> Analysis page -> paste into Import
-
-{'=' * 55}
-WORKFLOW B: CALENDAR EVENT EXTRACTION
-{'=' * 55}
-
-Step 1. Open your AI chatbot (Claude, ChatGPT, etc.)
-
-Step 2. Upload files:
-   - RESEARCH_CONTENT.txt{upload_note}
-
-Step 3. Copy the FULL contents of PROMPT_2_Calendar_Events.txt
-
-Step 4. Paste as your message and send
-
-Step 5. The AI will return a JSON list of events
-
-Step 6. Dashboard -> Calendar -> import the events
-
-{'=' * 55}
-NOTES
-{'=' * 55}
-
-- RESEARCH_CONTENT.txt contains all text from all SEC filings
-  and any text extracted from uploaded PDFs/DOCX files.
-  This is your primary data file.
-
-- Files in uploaded_files/ are the original files.
-  Upload these separately if the AI chatbot supports it.
-
-- The prompts are pre-filled with your deal details.
-  No editing needed - just copy-paste and send.
-"""
+    return (
+        f"M&A RESEARCH EXPORT - AI ANALYSIS PACKAGE\n"
+        f"{separator}\n"
+        f"Deal: {target} ({ticker})\n"
+        f"Acquirer: {deal.acquirer_company or 'N/A'}\n"
+        f"Export: {now_str}\n"
+        f"\n"
+        f"CONTENTS:\n"
+        f"  PROMPT_1_Deal_Analysis.txt    Full merger arb prompt (pre-filled)\n"
+        f"  PROMPT_2_Calendar_Events.txt  Calendar extraction prompt (pre-filled)\n"
+        f"  RESEARCH_CONTENT.txt          All text: deal info + {sec_count} SEC filings + uploaded text\n"
+        f"  uploaded_files/               {upload_count} original file(s) (PDF, DOCX, etc.)\n"
+        f"{pdf_contents_line}"
+        f"  README.txt                    This file\n"
+        f"\n"
+        f"{separator}\n"
+        f"WORKFLOW A: DEAL / REGULATORY ANALYSIS (Deep Research)\n"
+        f"{separator}\n"
+        f"\n"
+        f"Step 1. Open ChatGPT Deep Research (or Claude, etc.)\n"
+        f"\n"
+        f"Step 2. Upload files:\n"
+        f"   - RESEARCH_CONTENT.txt  (contains ALL text content){upload_note}{pdf_upload_note}\n"
+        f"\n"
+        f"Step 3. Copy the FULL contents of PROMPT_1_Deal_Analysis.txt\n"
+        f"\n"
+        f"Step 4. Paste as your message and send\n"
+        f"\n"
+        f"Step 5. When complete, copy the AI output\n"
+        f"\n"
+        f"Step 6. Dashboard -> Analysis page -> paste into Import\n"
+        f"\n"
+        f"{separator}\n"
+        f"WORKFLOW B: CALENDAR EVENT EXTRACTION\n"
+        f"{separator}\n"
+        f"\n"
+        f"Step 1. Open your AI chatbot (Claude, ChatGPT, etc.)\n"
+        f"\n"
+        f"Step 2. Upload files:\n"
+        f"   - RESEARCH_CONTENT.txt{upload_note}\n"
+        f"\n"
+        f"Step 3. Copy the FULL contents of PROMPT_2_Calendar_Events.txt\n"
+        f"\n"
+        f"Step 4. Paste as your message and send\n"
+        f"\n"
+        f"Step 5. The AI will return a JSON list of events\n"
+        f"\n"
+        f"Step 6. Dashboard -> Calendar -> import the events\n"
+        f"\n"
+        f"{separator}\n"
+        f"NOTES\n"
+        f"{separator}\n"
+        f"\n"
+        f"- RESEARCH_CONTENT.txt contains all text from all SEC filings\n"
+        f"  and any text extracted from uploaded PDFs/DOCX files.\n"
+        f"  This is your primary data file.\n"
+        f"\n"
+        f"- Files in uploaded_files/ are the original files.\n"
+        f"  Upload these separately if the AI chatbot supports it.\n"
+        f"{pdf_note_section}"
+        f"\n"
+        f"- The prompts are pre-filled with your deal details.\n"
+        f"  No editing needed - just copy-paste and send.\n"
+    )
