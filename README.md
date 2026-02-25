@@ -1,4 +1,4 @@
-# M&A Merger Arb Dashboard v3
+# M&A Merger Arb Dashboard v5
 
 A full-stack merger arbitrage research and monitoring dashboard for tracking public M&A transactions. Built for hedge fund analysts who need to monitor deal spreads, regulatory timelines, SEC filings, and produce AI-ready research exports.
 
@@ -9,7 +9,8 @@ A full-stack merger arbitrage research and monitoring dashboard for tracking pub
 | Backend | Python 3.11+ · FastAPI · SQLModel · Pydantic v2 |
 | Database | SQLite (dev/test) · MariaDB (production) |
 | Frontend | React 18 · TypeScript · Vite |
-| Styling | Custom CSS (dark theme, no framework) |
+| Styling | Custom CSS (light theme, no framework) |
+| Fonts | DM Sans (body + numbers) · JetBrains Mono (code) |
 | Package Mgr | npm (frontend) · pip (backend) |
 
 ## Quick Start
@@ -72,12 +73,12 @@ Backend reads from environment variables or `backend/.env`:
 
 ### Deal Management
 - Full CRUD for M&A transactions with target/acquirer details, deal terms, dates, status
-- Bloomberg-style tickers (e.g. `EA US Equity`) with auto-CIK resolution from SEC
+- Bloomberg-style tickers (e.g. `EA US Equity`) with auto-CIK resolution from SEC EDGAR
 - Multi-select filter dropdowns: Ticker, Status, Type, Region (defaults to Active)
 - Region color badges (NA=blue, EU=green, APAC=orange, LATAM=purple, MEA=gold)
 - Regulatory authority badges per deal (FTC/DOJ, EC, CMA etc. — only pending filings shown)
 - Inline editing of Expected Close and Spread/Break via double-click
-- Native date pickers on all date fields (no manual formatting)
+- Segment-based date input: click MM, DD, or YYYY independently; typing never corrupts adjacent segments
 - Sortable columns with `table-layout: fixed` for guaranteed alignment
 
 ### Spread Analytics
@@ -92,7 +93,7 @@ Backend reads from environment variables or `backend/.env`:
 - Pixel-perfect totals row via `table-layout: fixed` + colgroup
 
 ### Regulatory Tracking
-- 10-jurisdiction deadline computation engine (HSR, CFIUS, EC, CMA, ACCC, JFTC, CADE, SAMR, Canada, COFECE)
+- 10-jurisdiction deadline computation engine (HSR, EC, CMA, ACCC, JFTC, CADE, SAMR, Canada, KFTC, Other)
 - Phase history tracking with automatic transition timestamps
 - Gantt timeline v2: date axis, hover crosshair, tooltips, legend, phase names on bars, deadline markers, filing dots
 - Upcoming deadlines sidebar (360px, 14 items, phase labels)
@@ -101,20 +102,35 @@ Backend reads from environment variables or `backend/.env`:
 - Calendar ↔ Regulatory bidirectional sync
 
 ### SEC EDGAR Integration
-- Auto CIK lookup, filing fetcher, exhibit scanning, text extraction, 8-K classification
+- Auto CIK lookup from Bloomberg ticker, filing fetcher, exhibit scanning, text extraction, 8-K classification
 - Deduplication by accession number, SEC rate limiting (~6.5 req/sec)
 
 ### AI Export Workflow
-- One-click ZIP export with region-specific prompts + RESEARCH_CONTENT.txt
-- 4 variants (US/EU/UK/Intl) × 2 types (deal analysis + calendar extraction)
+- One-click ZIP export with region-specific prompts + consolidated RESEARCH_CONTENT.txt
+- 4 prompt variants (US/EU/UK/Intl) × 2 types (deal analysis + calendar extraction)
+- Uploaded research documents included in `uploaded_files/` folder in ZIP
+- Step-by-step README.txt included in every export
+
+### Research Management
+- Filing type badges, type filter pills, client-side search, last-fetch tracking
+- File upload: PDF, DOCX, TXT, MD, CSV, HTML, PNG/JPG (up to 50 MB)
+- Auto text extraction on upload for inclusion in AI export
+- File indicator column with inline viewer
+- Edit modal for all research item fields
+- SEC fetch freshness indicator: green < 3 days, orange 3–14 days, red > 14 days
 
 ### Calendar & Events
 - Month grid view with event badges, event CRUD, JSON import
 - Bidirectional sync with regulatory deadlines
-- Native date pickers everywhere
 
-### Research Management
-- Filing type badges, type filter pills, client-side search, last-fetch tracking
+### Analysis Tab (per deal)
+- Notes / investment thesis text area (persisted to `DealAnalysis`)
+- PDF / DOCX upload with inline iframe viewer
+- Export button: downloads AI-ready ZIP for the deal
+
+### Settings
+- Custom prompt editing: view and modify any of the 8 default AI prompt templates
+- Fund settings: fund size, risk per deal, base currency, funding/WHT/FX rates
 
 ## Project Structure
 
@@ -128,7 +144,7 @@ merger-arb-dashboard-migration/
 │   │   │   │   ├── calendar.py   # Calendar CRUD + regulatory backpropagation
 │   │   │   │   ├── deals.py      # Deal CRUD + auto-CIK
 │   │   │   │   ├── regulatory.py # Regulatory filings + deadline engine
-│   │   │   │   ├── research.py   # Research items + SEC fetch
+│   │   │   │   ├── research.py   # Research items + SEC fetch + file upload
 │   │   │   │   └── spreads.py    # Spread computation + fund settings
 │   │   │   └── schemas/          # Pydantic request/response schemas
 │   │   ├── core/                 # Config, database, errors, logging
@@ -140,24 +156,26 @@ merger-arb-dashboard-migration/
 │   │   │   ├── sec_fetcher.py    # Full EDGAR filing fetcher
 │   │   │   ├── exporter.py       # AI-ready ZIP export builder
 │   │   │   ├── cik_lookup.py     # Bloomberg ticker → SEC CIK
+│   │   │   ├── file_processor.py # File upload + text extraction
 │   │   │   └── default_prompts.py # 8 region-specific prompt templates
 │   │   └── main.py               # App factory + lifespan
 │   └── requirements.txt
 │
 ├── frontend/src/
 │   ├── components/
-│   │   ├── common/           # FilterDropdown, DateInput (native), StatusBadge
+│   │   ├── common/           # FilterDropdown, DateInput (segment-based), StatusBadge
 │   │   ├── deals/            # DealTable, DealForm
 │   │   ├── spreads/          # SpreadsTable, SpreadTermsForm, FundSettings
 │   │   ├── calendar/         # CalendarView, CalendarMonthGrid, JsonImport
 │   │   ├── regulatory/       # RegulatoryTable, RegulatoryGantt, UpcomingDeadlines
+│   │   ├── research/         # ResearchList (file upload + edit modal)
 │   │   └── layout/           # AppLayout, Sidebar
 │   ├── pages/                # 6 route-level pages
 │   ├── types/                # TypeScript interfaces
 │   └── utils/format.ts       # Numbers, dates, colors, helpers
 │
-├── AI_CONTEXT.md
-├── MIGRATION_STATUS.md
+├── AI_CONTEXT.md             # AI assistant onboarding guide
+├── MIGRATION_STATUS.md       # Feature status + roadmap
 └── README.md
 ```
 
@@ -167,7 +185,7 @@ merger-arb-dashboard-migration/
 Deal (1) ──→ (N) ResearchItem     SEC filings, articles, uploaded docs
      ├──→ (N) CalendarEvent       Timeline events
      ├──→ (N) RegulatoryFiling    Per-jurisdiction regulatory tracking
-     ├──→ (1) DealAnalysis        AI-generated analysis text
+     ├──→ (1) DealAnalysis        AI-generated analysis text + document
      ├──→ (1) SpreadTerms         Per-deal spread parameters
      └──→ (N) DealPrice           Historical price snapshots
 
@@ -180,6 +198,7 @@ CustomPrompt (N)                  Editable prompt templates (8 defaults)
 
 | Tag | Description |
 |-----|-------------|
+| `v5.0.0` | Research file upload + edit modal; segment-based date input rewrite; CIK auto-resolution fix; table overflow fix; slashed-zero font fix (DM Sans tabular-nums); DealTable Actions column visible; roadmap defined |
 | `v3.2.0` | Regulatory engine (10 jurisdictions, Gantt v2, calendar sync), spread calc fixes (deal-type funding/borrow/break), native date pickers, table alignment |
 | `v3.0.0` | Code quality: typed schemas, deduplicated frontend, sec_fetcher cleanup |
 | `v2.6.0` | Multi-select filters on Deals & Spreads, region color badges, Pydantic fix |

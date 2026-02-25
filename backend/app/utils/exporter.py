@@ -122,9 +122,8 @@ def export_deal(
         context = _build_research_context(deal, items, events, analysis)
         zf.writestr("RESEARCH_CONTENT.txt", context)
 
-        # 4. Original uploaded files + separate PDF folder
+        # 4. Original uploaded files
         uploaded_items = [i for i in items if i.file_path]
-        pdf_count = 0
 
         for item in uploaded_items:
             resolved = _resolve_file_path(item.file_path, upload_dir)
@@ -139,25 +138,16 @@ def export_deal(
             safe_title = _safe_filename(item.title, 60)
             zip_name = f"{safe_title}.{ext}"
 
-            # Add to uploaded_files/
             zf.write(resolved, f"uploaded_files/{zip_name}")
 
-            # Also add PDFs to pdf_files/ for easy AI upload
-            if ext.lower() == "pdf":
-                zf.write(resolved, f"pdf_files/{zip_name}")
-                pdf_count += 1
-
-        if pdf_count > 0:
-            logger.info("Included %d PDF(s) in pdf_files/ folder", pdf_count)
-
         # 5. README
-        readme = _build_readme(deal, items, uploaded_items, pdf_count)
+        readme = _build_readme(deal, items, uploaded_items)
         zf.writestr("README.txt", readme)
 
     zip_buffer.seek(0)
     logger.info(
-        "Exported deal %d (%s): %d research items, %d events, %d PDFs",
-        deal.id, ticker, len(items), len(events), pdf_count,
+        "Exported deal %d (%s): %d research items, %d events",
+        deal.id, ticker, len(items), len(events),
     )
     return zip_buffer
 
@@ -413,7 +403,6 @@ def _build_readme(
     deal: Deal,
     items: list[ResearchItem],
     uploaded_items: list[ResearchItem],
-    pdf_count: int = 0,
 ) -> str:
     """Build the README.txt with workflow instructions."""
     ticker = _clean_ticker(deal.target_ticker)
@@ -428,28 +417,6 @@ def _build_readme(
     upload_note = ""
     if has_uploads_without_text:
         upload_note = "\n   - Each file from uploaded_files/ folder"
-
-    pdf_contents_line = ""
-    if pdf_count > 0:
-        pdf_contents_line = (
-            f"  pdf_files/                    {pdf_count} PDF(s) "
-            "for direct AI upload\n"
-        )
-
-    pdf_upload_note = ""
-    if pdf_count > 0:
-        pdf_upload_note = (
-            "\n   - PDF files from pdf_files/ folder "
-            "(for direct AI analysis)"
-        )
-
-    pdf_note_section = ""
-    if pdf_count > 0:
-        pdf_note_section = (
-            f"\n- pdf_files/ contains {pdf_count} PDF(s) separately "
-            "for convenience.\n"
-            "  Upload these directly to AI chatbots that accept PDF input.\n"
-        )
 
     separator = "=" * 55
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -466,7 +433,6 @@ def _build_readme(
         f"  PROMPT_2_Calendar_Events.txt  Calendar extraction prompt (pre-filled)\n"
         f"  RESEARCH_CONTENT.txt          All text: deal info + {sec_count} SEC filings + uploaded text\n"
         f"  uploaded_files/               {upload_count} original file(s) (PDF, DOCX, etc.)\n"
-        f"{pdf_contents_line}"
         f"  README.txt                    This file\n"
         f"\n"
         f"{separator}\n"
@@ -476,7 +442,7 @@ def _build_readme(
         f"Step 1. Open ChatGPT Deep Research (or Claude, etc.)\n"
         f"\n"
         f"Step 2. Upload files:\n"
-        f"   - RESEARCH_CONTENT.txt  (contains ALL text content){upload_note}{pdf_upload_note}\n"
+        f"   - RESEARCH_CONTENT.txt  (contains ALL text content){upload_note}\n"
         f"\n"
         f"Step 3. Copy the FULL contents of PROMPT_1_Deal_Analysis.txt\n"
         f"\n"
@@ -512,8 +478,7 @@ def _build_readme(
         f"  This is your primary data file.\n"
         f"\n"
         f"- Files in uploaded_files/ are the original files.\n"
-        f"  Upload these separately if the AI chatbot supports it.\n"
-        f"{pdf_note_section}"
+        f"  Upload these separately if the AI chatbot supports file uploads.\n"
         f"\n"
         f"- The prompts are pre-filled with your deal details.\n"
         f"  No editing needed - just copy-paste and send.\n"

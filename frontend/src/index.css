@@ -29,7 +29,7 @@
   --blue-dim: rgba(53, 114, 232, 0.08);
 
   --font-body: "DM Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "Roboto Mono", "Fira Code", monospace;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
 
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -274,8 +274,9 @@ tbody td {
 }
 tbody td.num {
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 tbody tr:hover {
   background: var(--bg-hover);
@@ -329,8 +330,9 @@ th.sortable:hover {
 .inline-input--num {
   width: 70px;
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Action buttons ────────────────────────────────────────────── */
@@ -815,8 +817,9 @@ tfoot td {
 }
 tfoot td.num {
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Spreads totals row ───────────────────────────────────────── */
@@ -1083,6 +1086,7 @@ tfoot td.num {
   font-weight: 700;
   font-size: 0.78rem;
   font-family: var(--font-mono);
+  font-feature-settings: "zero" 0;
   text-align: right;
   flex-shrink: 0;
 }
@@ -1194,6 +1198,7 @@ tfoot td.num {
 .reg-gantt-v2-days-badge {
   font-size: 0.62rem;
   font-family: var(--font-mono);
+  font-feature-settings: "zero" 0;
 }
 
 /* Bars column */

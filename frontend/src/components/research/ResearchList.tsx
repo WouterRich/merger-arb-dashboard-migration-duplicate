@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type {
   ResearchItem,
   ResearchItemCreate,
+  ResearchItemUpdate,
   SECFetchResponse,
 } from "../../types";
+import { researchFileUrl } from "../../api/research";
 import { Modal } from "../common";
 import { formatDate } from "../../utils/format";
-import { DateInput, displayToIso } from "../common/DateInput";
+import { DateInput, displayToIso, isoToDisplay } from "../common/DateInput";
 
 /* ── Filing type badge colors ────────────────────────────────────── */
 
@@ -62,6 +64,9 @@ interface ResearchListProps {
   lastSecFetch?: string | null;
   hasCik?: boolean;
   typeCounts?: Record<string, number>;
+  onUploadFile?: (file: File) => void;
+  uploadLoading?: boolean;
+  onEdit?: (itemId: number, data: ResearchItemUpdate) => void;
 }
 
 export function ResearchList({
@@ -74,9 +79,21 @@ export function ResearchList({
   lastSecFetch,
   hasCik,
   typeCounts,
+  onUploadFile,
+  uploadLoading,
+  onEdit,
 }: ResearchListProps) {
   const [typeFilter, setTypeFilter] = useState<string>("");
   const [search, setSearch] = useState("");
+  const [editingItem, setEditingItem] = useState<ResearchItem | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !onUploadFile) return;
+    onUploadFile(file);
+    e.target.value = "";
+  }
 
   // Client-side filter (type filter + search also done on client for responsiveness)
   const filtered = items.filter((item) => {
@@ -110,6 +127,17 @@ export function ResearchList({
 
   return (
     <div>
+      {/* Upload file input (hidden) */}
+      {onUploadFile && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,.docx,.doc,.txt,.md,.csv,.html,.png,.jpg,.jpeg"
+          onChange={handleFileChange}
+          style={{ display: "none" }}
+        />
+      )}
+
       {/* SEC Fetch panel */}
       {onFetchSec && (
         <div
@@ -134,6 +162,17 @@ export function ResearchList({
             {fetchLoading ? "Fetching SEC filings…" : "⟳ Fetch SEC Filings"}
           </button>
 
+          {onUploadFile && (
+            <button
+              className="btn"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadLoading}
+              style={{ fontSize: "0.82rem" }}
+            >
+              {uploadLoading ? "Uploading…" : "↑ Upload File"}
+            </button>
+          )}
+
           {!hasCik && (
             <span className="text-muted" style={{ fontSize: "0.78rem" }}>
               No CIK — add a US Equity ticker to enable SEC fetch
@@ -141,7 +180,10 @@ export function ResearchList({
           )}
 
           {daysSinceFetch !== null && (
-            <span className="text-muted" style={{ fontSize: "0.78rem" }}>
+            <span style={{
+              fontSize: "0.78rem",
+              color: daysSinceFetch < 3 ? "var(--green)" : daysSinceFetch <= 14 ? "#f59e0b" : "var(--red)",
+            }}>
               Last fetch:{" "}
               {daysSinceFetch === 0
                 ? "today"
@@ -243,6 +285,18 @@ export function ResearchList({
         </div>
       )}
 
+      {/* Edit modal */}
+      {editingItem && onEdit && (
+        <ResearchEditForm
+          item={editingItem}
+          onSubmit={async (data) => {
+            await onEdit(editingItem.id, data);
+            setEditingItem(null);
+          }}
+          onClose={() => setEditingItem(null)}
+        />
+      )}
+
       {/* Table */}
       {filtered.length > 0 && (
         <div className="table-wrap">
@@ -255,7 +309,8 @@ export function ResearchList({
                 <th>Description</th>
                 <th>Source</th>
                 <th>Date</th>
-                <th style={{ width: 40 }} />
+                <th style={{ width: 50 }}>File</th>
+                <th style={{ width: 60 }} />
               </tr>
             </thead>
             <tbody>
@@ -301,7 +356,32 @@ export function ResearchList({
                   >
                     {formatDate(item.date_published)}
                   </td>
-                  <td>
+                  <td style={{ textAlign: "center" }}>
+                    {item.file_path ? (
+                      <a
+                        href={researchFileUrl(item.id)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open ${(item.file_type || "file").toUpperCase()}`}
+                        style={{ fontSize: "0.75rem", fontFamily: "var(--font-mono)", color: "var(--accent)" }}
+                      >
+                        {(item.file_type || "file").toUpperCase()}
+                      </a>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {onEdit && (
+                      <button
+                        className="btn-icon"
+                        onClick={() => setEditingItem(item)}
+                        title="Edit"
+                        style={{ marginRight: 4 }}
+                      >
+                        ✎
+                      </button>
+                    )}
                     <button
                       className="btn-icon"
                       onClick={() => onDelete(item.id)}
@@ -428,6 +508,132 @@ export function ResearchForm({ onSubmit, onClose }: ResearchFormProps) {
             value={datePublished}
             onChange={setDatePublished}
           />
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Research Edit Form ──────────────────────────────────────────── */
+
+interface ResearchEditFormProps {
+  item: ResearchItem;
+  onSubmit: (data: ResearchItemUpdate) => Promise<void>;
+  onClose: () => void;
+}
+
+function ResearchEditForm({ item, onSubmit, onClose }: ResearchEditFormProps) {
+  const [title, setTitle] = useState(item.title);
+  const [researchType, setResearchType] = useState(item.research_type);
+  const [url, setUrl] = useState(item.url ?? "");
+  const [sourceName, setSourceName] = useState(item.source_name ?? "");
+  const [datePublished, setDatePublished] = useState(
+    item.date_published ? isoToDisplay(item.date_published) : "",
+  );
+  const [filingType, setFilingType] = useState(item.filing_type ?? "");
+  const [filingDescription, setFilingDescription] = useState(
+    item.filing_description ?? "",
+  );
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit() {
+    if (!title.trim()) return;
+    setSaving(true);
+    await onSubmit({
+      title,
+      research_type: researchType,
+      url: url || null,
+      source_name: sourceName || null,
+      date_published: displayToIso(datePublished),
+      filing_type: filingType || null,
+      filing_description: filingDescription || null,
+    });
+    setSaving(false);
+  }
+
+  return (
+    <Modal
+      title="Edit Research Item"
+      onClose={onClose}
+      actions={
+        <>
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="btn btn-primary"
+            onClick={handleSubmit}
+            disabled={saving}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </>
+      }
+    >
+      <div className="form-group" style={{ marginBottom: 12 }}>
+        <label className="form-label">Title *</label>
+        <input
+          className="form-input"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </div>
+      <div className="form-row" style={{ marginBottom: 12 }}>
+        <div className="form-group">
+          <label className="form-label">Type</label>
+          <select
+            className="form-select"
+            value={researchType}
+            onChange={(e) => setResearchType(e.target.value)}
+          >
+            <option value="article">Article</option>
+            <option value="SEC filing">SEC Filing</option>
+            <option value="news">News</option>
+            <option value="document">Document</option>
+            <option value="note">Note</option>
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label">Filing Type</label>
+          <input
+            className="form-input"
+            value={filingType}
+            onChange={(e) => setFilingType(e.target.value)}
+            placeholder="DEF 14A"
+          />
+        </div>
+      </div>
+      <div className="form-group" style={{ marginBottom: 12 }}>
+        <label className="form-label">Filing Description</label>
+        <input
+          className="form-input"
+          value={filingDescription}
+          onChange={(e) => setFilingDescription(e.target.value)}
+          placeholder="Definitive Proxy Statement"
+        />
+      </div>
+      <div className="form-group" style={{ marginBottom: 12 }}>
+        <label className="form-label">URL</label>
+        <input
+          className="form-input"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://..."
+        />
+      </div>
+      <div className="form-row">
+        <div className="form-group">
+          <label className="form-label">Source</label>
+          <input
+            className="form-input"
+            value={sourceName}
+            onChange={(e) => setSourceName(e.target.value)}
+            placeholder="SEC EDGAR"
+          />
+        </div>
+        <div className="form-group">
+          <label className="form-label">Date Published</label>
+          <DateInput value={datePublished} onChange={setDatePublished} />
         </div>
       </div>
     </Modal>

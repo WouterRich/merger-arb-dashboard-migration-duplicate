@@ -123,11 +123,32 @@ def update_deal(
 
     update_data = payload.model_dump(exclude_unset=True)
 
-    # Auto-lookup CIK if ticker changed and no CIK provided
-    if "target_ticker" in update_data and "target_cik" not in update_data:
+    # Normalize empty CIK strings to None so they don't block auto-resolution
+    if "target_cik" in update_data and not (update_data["target_cik"] or "").strip():
+        update_data["target_cik"] = None
+    if "acquirer_cik" in update_data and not (update_data["acquirer_cik"] or "").strip():
+        update_data["acquirer_cik"] = None
+
+    # Auto-lookup CIK when ticker is present and CIK is absent or blank
+    # (fixes: DealForm always sends target_cik="" when CIK is null, which
+    #  previously blocked this branch with the old "not in update_data" guard)
+    if "target_ticker" in update_data and not update_data.get("target_cik"):
         _auto_resolve_cik(update_data, "target_ticker", "target_cik")
-    if "acquirer_ticker" in update_data and "acquirer_cik" not in update_data:
+    if "acquirer_ticker" in update_data and not update_data.get("acquirer_cik"):
         _auto_resolve_cik(update_data, "acquirer_ticker", "acquirer_cik")
+
+    # Also resolve when deal already has a ticker but no CIK and the ticker
+    # is not being updated (catches deals created before CIK lookup was working)
+    if not deal.target_cik and deal.target_ticker and not update_data.get("target_cik"):
+        temp: dict = {"target_ticker": deal.target_ticker}
+        _auto_resolve_cik(temp, "target_ticker", "target_cik")
+        if temp.get("target_cik"):
+            update_data["target_cik"] = temp["target_cik"]
+    if not deal.acquirer_cik and deal.acquirer_ticker and not update_data.get("acquirer_cik"):
+        temp = {"acquirer_ticker": deal.acquirer_ticker}
+        _auto_resolve_cik(temp, "acquirer_ticker", "acquirer_cik")
+        if temp.get("acquirer_cik"):
+            update_data["acquirer_cik"] = temp["acquirer_cik"]
 
     for field, value in update_data.items():
         setattr(deal, field, value)

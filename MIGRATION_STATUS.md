@@ -1,7 +1,7 @@
 # Migration Status
 
 > Tracks feature parity between the old Flask app and this new FastAPI + React app.
-> Last updated: 2026-02-22 (v3.2.0)
+> Last updated: 2026-02-25 (v5.0.0)
 
 ## ✅ Complete
 
@@ -12,7 +12,7 @@
 | Region color badges | NA=blue, EU=green, APAC=orange on both Deals and Spreads |
 | Regulatory authority badges | Pending filings shown as colored badges on Deals page (FTC/DOJ, EC, CMA etc.) |
 | Status defaults to Active | On both Deals and Spreads pages |
-| Auto CIK resolution | Bloomberg ticker → SEC CIK on create/update |
+| Auto CIK resolution | Bloomberg ticker → SEC CIK on create/update. Fixed v5.0.0: normalise empty-string CIK to `None` before guard so lookup fires correctly |
 | Spread computation | Deal-type-aware: gross/net spread, annualized return, implied probability |
 | Funding by deal type | Cash = full long exposure; Stock = netted (zero); Combo = cash portion only |
 | Borrow by deal type | Cash = none; Stock/Combo = borrow on short leg (stock_value × borrow_rate) |
@@ -24,13 +24,13 @@
 | Spreads inline editing | Prices, expected close, spread-on-break (double-click) |
 | Spreads multi-select filters | Ticker, Status, Type, Region with totals recalculation |
 | Table alignment | `table-layout: fixed` + colgroup on SpreadsTable and DealTable |
-| Native date pickers | `<input type="date">` on all date fields: inline edits, forms, calendar |
+| Native date pickers | Segment-based DateInput on all date fields: click MM/DD/YYYY independently; typing does not corrupt other segments (rewritten v5.0.0) |
 | Fund settings | Fund size, risk per deal, base currency |
 | Fund rates | Funding, WHT, FX rates by region — full CRUD |
 | SEC EDGAR fetcher | Full filing fetch + exhibit scanning + text extraction |
 | Filing badges + filters | Color-coded badges, type filter pills, search |
 | 8-K classification | Auto-classify by item number |
-| AI export ZIP | Region-specific prompts + RESEARCH_CONTENT.txt |
+| AI export ZIP | Region-specific prompts + RESEARCH_CONTENT.txt + uploaded_files/ |
 | Default prompts | 8 templates seeded on startup (US/EU/UK/Intl × 2) |
 | Prompt editing | Via Settings page |
 | Calendar CRUD | Create, list, update, delete events with native date pickers |
@@ -44,36 +44,57 @@
 | Regulatory view toggle | Table (sortable columns) ↔ Grouped-by-deal card view |
 | Calendar ↔ Regulatory sync | Bidirectional: filing→calendar event, calendar edit→filing deadline |
 | Research CRUD | Create, list, update, delete items |
-| Analysis API | Save/retrieve deal analysis text |
-| Dark theme | Full dark UI with CSS variables |
+| Research file upload | Upload PDF/DOCX/TXT/MD/CSV/HTML/PNG/JPG from Research tab; file indicator column; auto text extraction on upload |
+| Research item edit modal | Edit button on each research row opens modal with all editable fields |
+| SEC fetch freshness indicator | Color-coded "last fetch X days ago": green <3d, orange 3–14d, red >14d |
+| Analysis tab | Notes textarea + PDF/DOCX upload + inline iframe viewer inside DealDetailPage |
+| Table overflow fix | Removed `overflow-x: hidden` from AppLayout; DealTable uses `minWidth: 1000` so all columns + action buttons are visible |
+| Font / number rendering | Switched numeric cells from Roboto Mono (slashed zero) to DM Sans + `font-variant-numeric: tabular-nums`; body font unchanged |
+| Dark theme | Full light-theme UI with CSS variables (was incorrectly documented as dark; CSS uses light palette) |
 | IT compliance | Typed schemas, centralized errors, logging, no `any`, connection pool |
 
-## 🔴 Not Started
+## 🟡 Planned (Roadmap)
 
-### 1. Research File Upload + Text Extraction
+### 1. SpreadsTable overflow / column fix
+**Priority: High** · **Effort: Small**
+
+Apply the same `minWidth` and column redistribution that fixed `DealTable` to `SpreadsTable.tsx`.
+The Spreads table has 20+ columns and currently has no explicit `minWidth`, causing the same
+clipping issue on smaller screens.
+
+### 2. Analysis Tab — Prompt Preview Panel
+**Priority: Medium** · **Effort: Small**
+
+Add a collapsible panel inside the Analysis tab showing which AI prompt template will be used
+for the export (derived from `deal.region`). Show first 300 chars with an expand toggle and
+a link to Settings to edit the template. No backend changes needed.
+
+### 3. Price History Sparkline on Spreads Table
 **Priority: Medium** · **Effort: Medium**
 
-- File upload endpoint with secure filename handling
-- Text extraction: PyPDF2 for PDFs, python-docx for Word, pytesseract for images
-- The ResearchItem model already has `file_path`, `file_type`, `file_size` fields
+Inline SVG sparkline per deal row on the Spreads table showing net spread trend over the
+last N price submissions. Data already stored in `DealPrice` table; API endpoint
+`GET /spreads/prices/{deal_id}` already exists. Requires a new narrow column in SpreadsTable
+and a price-history fetch per deal.
 
-### 2. Analysis Page UI
+### 4. Portfolio Dashboard Home Page
+**Priority: Medium** · **Effort: Medium**
+
+New `DashboardPage.tsx` as the `/` landing route with:
+- Summary cards: total active deals, weighted avg net spread (ann.), total exposure (EUR), pending regulatory filings
+- Reuse existing `UpcomingDeadlines` component for the sidebar widget
+- Deal status breakdown pills (Active N | Pending N | Closed N | Terminated N)
+- Deals approaching outside date (expected_close < 60 days, sorted)
+No new backend endpoints needed.
+
+### 5. Deal Quick-Risk Flag
 **Priority: Low** · **Effort: Small**
 
-API endpoints exist (`GET/PUT /analysis/{deal_id}`). Need frontend page for viewing/uploading analysis text and PDFs, prompt preview panels.
+Manual Red / Yellow / Green indicator per deal. New `risk_flag` enum field on `Deal` model.
+Inline-editable from the Deals table. Useful for quickly spotting high-risk positions.
 
-## Backend Utilities Still Needed
+### 6. Batch Export
+**Priority: Low** · **Effort: Small**
 
-| Utility | Purpose |
-|---------|---------|
-| `file_processor.py` | PDF/DOCX/image upload + text extraction |
-| `dedup.py` | Research item deduplication helpers |
-
-Already migrated:
-- ✅ `sec_fetcher.py` (~820 lines)
-- ✅ `cik_lookup.py`
-- ✅ `exporter.py`
-- ✅ `default_prompts.py`
-- ✅ `spread_calc.py` (deal-type-aware funding/borrow/break)
-- ✅ `deadline_calc.py` (10 jurisdictions)
-- ✅ `regulatory_sync.py` (bidirectional calendar sync)
+"Export All Active Deals" button on the Deals page. Loops through active deals and triggers
+`GET /export/{deal_id}` for each in sequence, prompting the browser to download each ZIP.

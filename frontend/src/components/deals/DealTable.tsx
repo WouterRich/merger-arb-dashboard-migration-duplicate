@@ -195,22 +195,22 @@ export default function DealTable({
       </div>
 
       <div className="table-wrap">
-        <table style={{ width: "100%", tableLayout: "fixed" }}>
+        <table style={{ width: "100%", minWidth: 1000, tableLayout: "fixed" }}>
           <colgroup>
-            <col style={{ width: "5.5%" }} />{/* STATUS */}
-            <col style={{ width: "8.5%" }} />{/* TICKER */}
-            <col style={{ width: "12%" }} />{/* TARGET */}
-            <col style={{ width: "10%" }} />{/* ACQUIRER */}
-            <col style={{ width: "5%" }} />{/* REGION */}
-            <col style={{ width: "5%" }} />{/* TYPE */}
-            <col style={{ width: "4%" }} />{/* CCY */}
-            <col style={{ width: "5.5%" }} />{/* OFFER */}
-            <col style={{ width: "7.5%" }} />{/* ANNOUNCED */}
-            <col style={{ width: "7.5%" }} />{/* EXP CLOSE */}
-            <col style={{ width: "7%" }} />{/* SPREAD/BREAK */}
-            <col style={{ width: "5%" }} />{/* RESEARCH */}
-            <col style={{ width: "8.5%" }} />{/* REGULATORY */}
-            <col style={{ width: "8.5%" }} />{/* ACTIONS */}
+            <col style={{ width: "6%" }} />   {/* STATUS */}
+            <col style={{ width: "6.5%" }} /> {/* TICKER */}
+            <col style={{ width: "12%" }} />  {/* TARGET */}
+            <col style={{ width: "10%" }} />  {/* ACQUIRER */}
+            <col style={{ width: "5%" }} />   {/* REGION */}
+            <col style={{ width: "5%" }} />   {/* TYPE */}
+            <col style={{ width: "3.5%" }} /> {/* CCY */}
+            <col style={{ width: "5%" }} />   {/* OFFER */}
+            <col style={{ width: "7%" }} />   {/* ANNOUNCED */}
+            <col style={{ width: "7%" }} />   {/* EXP CLOSE */}
+            <col style={{ width: "6.5%" }} /> {/* SPREAD/BREAK */}
+            <col style={{ width: "4%" }} />   {/* RESEARCH */}
+            <col style={{ width: "8.5%" }} /> {/* REGULATORY */}
+            <col style={{ width: "14%" }} />  {/* ACTIONS */}
           </colgroup>
           <thead>
             <tr>
@@ -380,10 +380,6 @@ export default function DealTable({
                     <button className="btn-action btn-action--primary"
                       onClick={() => navigate(`/deals/${deal.id}`, { state: { tab: "research" } })}>
                       Research
-                    </button>
-                    <button className="btn-action"
-                      onClick={() => navigate(`/deals/${deal.id}`, { state: { tab: "analysis" } })}>
-                      Analysis
                     </button>
                     <button className="btn-action"
                       onClick={() => { window.open(`/api/v1/export/${deal.id}`, "_blank"); }}>

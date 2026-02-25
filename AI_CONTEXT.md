@@ -1,4 +1,4 @@
-# AI Context — Merger Arb Dashboard v3.2.0
+# AI Context — Merger Arb Dashboard v5.0.0
 
 > **Read this first.** This document is written specifically for AI assistants (Claude, ChatGPT, Copilot, etc.) to quickly understand this codebase and continue development effectively.
 
@@ -8,9 +8,10 @@ A **merger arbitrage research dashboard** used by a hedge fund analyst to track 
 
 1. **Create a deal** (target company + acquirer + deal terms + Bloomberg ticker)
 2. **Fetch SEC filings** from EDGAR automatically (proxy statements, 8-Ks, merger agreements, etc.)
-3. **Export everything** as an AI-ready ZIP (research content + pre-filled analysis prompts)
-4. **Feed the export into ChatGPT/Claude** for deep regulatory analysis and calendar extraction
-5. **Monitor spreads, regulatory timelines, and calendar events** as the deal progresses
+3. **Upload research documents** (PDFs, Word docs) for text extraction into the AI export
+4. **Export everything** as an AI-ready ZIP (research content + pre-filled analysis prompts)
+5. **Feed the export into ChatGPT/Claude** for deep regulatory analysis and calendar extraction
+6. **Monitor spreads, regulatory timelines, and calendar events** as the deal progresses
 
 **This is a single-user desktop application**, not a multi-tenant web service. No auth, no user accounts. The user runs it locally on Windows with PowerShell.
 
@@ -48,12 +49,14 @@ These are non-negotiable standards from the IT department:
 - **No `= None` defaults on required Pydantic fields**: Pydantic v2 strips fields with `= None` from serialization. Use `field: str | None` (no default) for fields that should always appear in JSON.
 - **FundConfig** (frozen dataclass in `schemas/spread.py`): used to pass fund settings to `compute_spreads()` — replaces the old anonymous dict pattern
 - **Bloomberg-style tickers**: formatted like `EA US Equity`, `PEN US Equity`. CIK lookup extracts the first word.
+- **CIK normalization**: when updating a deal, always normalize empty-string CIK fields (`""`) to `None` before the auto-resolution guard — otherwise the guard `not update_data.get("target_cik")` will not fire.
 
 ### Frontend
-- **No component library** — custom CSS with CSS variables, dark theme in `index.css`
-- **Native date inputs** — `<input type="date">` everywhere via `DateInput` component. No manual MM/DD/YYYY formatting.
+- **No component library** — custom CSS with CSS variables, light theme in `index.css`
+- **Segment-based date input** — `DateInput.tsx` uses `onKeyDown`-driven segment editing (MM / DD / YYYY). Click a segment to select it, type digits to fill it. Do NOT replace with a plain `<input type="date">` wrapper — the segment behavior was specifically built to prevent accidental date corruption.
 - **Table alignment** — `table-layout: fixed` with `<colgroup>` on wide tables (SpreadsTable, DealTable) to guarantee column alignment across thead/tbody/tfoot.
-- **Shared components in `common/`**: `FilterDropdown` (multi-select), `DateInput` (native date picker), `StatusBadge`
+- **Numeric cell font** — `font-family: var(--font-body); font-variant-numeric: tabular-nums` on `td.num`. Do NOT switch back to a monospace font (Roboto Mono has slashed zeros that confused the user).
+- **Shared components in `common/`**: `FilterDropdown` (multi-select), `DateInput` (segment-based), `StatusBadge`
 - **Shared utilities in `utils/format.ts`**: `formatNumber`, `formatPct`, `formatDate`, `regionColor`, `authorityColor`, `statusColor`, `humanize`
 - **Client-side filtering**: DealTable and SpreadsTable fetch all data, filter in browser with multi-select dropdowns. Status defaults to "active" only.
 - **Totals recalculation**: SpreadsTable recomputes totals from filtered rows (not backend totals)
@@ -75,11 +78,12 @@ These are non-negotiable standards from the IT department:
 | `frontend/src/components/deals/DealTable.tsx` | Main deals view (filters, inline edit, authority badges) |
 | `frontend/src/components/regulatory/RegulatoryGantt.tsx` | Gantt timeline v2 (date axis, tooltips, hover) |
 | `frontend/src/components/regulatory/RegulatoryTable.tsx` | Table + grouped views with sorting |
-| `frontend/src/components/common/DateInput.tsx` | Native HTML date picker wrapper |
+| `frontend/src/components/research/ResearchList.tsx` | Research list, file upload UI, edit modal |
+| `frontend/src/components/common/DateInput.tsx` | Segment-based date picker (MM/DD/YYYY) |
 | `frontend/src/utils/format.ts` | All formatting/color/date helpers |
-| `frontend/src/index.css` | All styling (dark theme, tables, Gantt, regulatory) |
+| `frontend/src/index.css` | All styling (light theme, tables, Gantt, regulatory) |
 
-## Spread Calculation Logic (v3.2.0)
+## Spread Calculation Logic (v5.0.0)
 
 The spread engine in `spread_calc.py` is deal-type-aware:
 
@@ -99,7 +103,7 @@ The spread engine in `spread_calc.py` is deal-type-aware:
 ### Position Sizing
 `max_shares = risk_per_deal_EUR / (|downside_per_share| × fx_rate)`
 
-## Regulatory Engine (v3.2.0)
+## Regulatory Engine (v5.0.0)
 
 ### Deadline Computation (`deadline_calc.py`)
 - 10 jurisdictions with configurable presets (phases, calendar/working day types, day counts)
@@ -142,15 +146,15 @@ A critical gotcha: in Pydantic v2 with FastAPI, fields declared as `field: str |
 
 **Rule**: For fields that should always appear in the API response, declare them as `field: str | None` (no default). Only use `= None` if the field is truly optional in the schema and you're okay with it being omitted from JSON.
 
-## What's Working (v3.2.0)
+## What's Working (v5.0.0)
 
-- ✅ Full deal CRUD with auto-CIK resolution
+- ✅ Full deal CRUD with auto-CIK resolution (fixed: empty-string CIK normalization)
 - ✅ Multi-select filter dropdowns on Deals and Spreads pages
 - ✅ Regulatory authority badges on Deals page (only pending filings)
 - ✅ Deal-type-aware spread computation (funding, borrow, break, downside)
 - ✅ Implied probability using net spread: `1 − net / (net + |downside|)`
 - ✅ Position sizing with EUR conversion: `risk_EUR / (|downside| × fx_rate)`
-- ✅ Native date pickers on ALL date fields (inline edits, forms, calendar)
+- ✅ Segment-based date input on ALL date fields (click segment, type digits independently)
 - ✅ `table-layout: fixed` + colgroup on SpreadsTable and DealTable
 - ✅ 10-jurisdiction regulatory deadline engine with phase history
 - ✅ Gantt v2 with date axis, tooltips, hover crosshair, legends
@@ -158,19 +162,24 @@ A critical gotcha: in Pydantic v2 with FastAPI, fields declared as `field: str |
 - ✅ Upcoming deadlines sidebar (360px, 14 items)
 - ✅ Table/grouped view toggle on regulatory page
 - ✅ SEC EDGAR fetcher, AI export ZIP, calendar, research — all working
-- ✅ Dark theme UI, all IT guidelines met
+- ✅ Research file upload (PDF/DOCX/TXT/etc.) with auto text extraction
+- ✅ Research item edit modal
+- ✅ SEC fetch freshness color-coding (green/orange/red by age)
+- ✅ Analysis tab: notes textarea, PDF upload, inline iframe viewer
+- ✅ Table overflow fixed (AppLayout `overflow-x: hidden` removed; DealTable `minWidth: 1000`)
+- ✅ Numeric cell font: DM Sans + `tabular-nums` (no slashed zeros)
+- ✅ Light theme UI, all IT guidelines met
 
-## What's NOT Working Yet
+## What's NOT Working Yet (Roadmap)
 
-### 1. Research File Upload + Text Extraction
-**Priority: Medium** · **Effort: Medium**
+See `MIGRATION_STATUS.md` for the full prioritised backlog. Summary:
 
-PDF/DOCX/image upload with automatic text extraction. The ResearchItem model has `file_path`, `file_type`, `file_size` fields ready.
-
-### 2. Analysis Page UI
-**Priority: Low** · **Effort: Small**
-
-API endpoints exist (`GET/PUT /analysis/{deal_id}`). Need frontend page for viewing/uploading analysis text and PDFs.
+1. **SpreadsTable overflow fix** — same `minWidth` approach as DealTable (High, Small effort)
+2. **Analysis Tab prompt preview** — show which template fires on export (Medium, Small effort)
+3. **Price history sparkline** — SVG trend per deal on Spreads table (Medium, Medium effort)
+4. **Portfolio Dashboard page** — landing page with portfolio summary cards (Medium, Medium effort)
+5. **Deal risk flag** — manual Red/Yellow/Green indicator (Low, Small effort)
+6. **Batch export** — "Export All Active Deals" button (Low, Small effort)
 
 ## How to Run
 
