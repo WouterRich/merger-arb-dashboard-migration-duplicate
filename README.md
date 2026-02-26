@@ -1,4 +1,4 @@
-# M&A Merger Arb Dashboard v5.2
+# M&A Merger Arb Dashboard v6.0
 
 A full-stack merger arbitrage research and monitoring dashboard for tracking public M&A transactions. Built for hedge fund analysts who need to monitor deal spreads, regulatory timelines, SEC filings, and produce AI-ready research exports.
 
@@ -211,6 +211,7 @@ CustomPrompt (N)                  Editable prompt templates (8 defaults)
 
 | Tag | Description |
 |-----|-------------|
+| `v6.0.0` | Production readiness documentation: `ROADMAP.md` (6 planned v6.0 features — Analytics/Charts page, Bulk Price Update, Position Tracking, Alert Thresholds, Deal Detail Chart, Regulatory Progress Bars) + `IT_DEPLOYMENT.md` (full IT operations manual: MariaDB setup, multi-user network, Bloomberg price automation, WHT/FX import scripts, dividend auto-import, backup strategy) |
 | `v5.2.0` | Dashboard overhaul: viz row (Risk/Type/Region cards), Top Movers widget, configurable approaching-close, weighted impl prob, regulatory deadlines widget, event title links, sticky right column; Ann Gross sparkline Trend column on SpreadsTable; new backend endpoints `/spreads/sparkline/{id}` and `/spreads/movers` |
 | `v5.1.0` | Risk flag sortable on Deals & Spreads; Dashboard redesigned (5 cards, 7-day calendar widget, Top 10 by potential gain); Regulatory inline deadline edit |
 | `v5.0.0` | Research file upload + edit modal; segment-based date input rewrite; CIK auto-resolution fix; table overflow fix; slashed-zero font fix (DM Sans tabular-nums); DealTable Actions column visible; roadmap defined |
