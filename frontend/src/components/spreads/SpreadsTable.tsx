@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import type { DealUpdate, SpreadRow, SpreadsTotals } from "../../types";
+import type { DealUpdate, SparklinePoint, SpreadRow, SpreadsTotals } from "../../types";
+import { getSparkline } from "../../api/spreads";
 import { StatusBadge } from "../common";
 import FilterDropdown from "../common/FilterDropdown";
 import {
@@ -283,8 +284,8 @@ export default function SpreadsTable({
 
       {/* ── Table ─────────────────────────────────────────────── */}
       <div className="table-wrap" style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", minWidth: 1840, tableLayout: "fixed" }}>
-          {/* Fixed column widths — sum = 1840px — guarantees tfoot alignment */}
+        <table style={{ width: "100%", minWidth: 1910, tableLayout: "fixed" }}>
+          {/* Fixed column widths — sum = 1910px — guarantees tfoot alignment */}
           <colgroup>
             <col style={{ width: 68 }} />{/* STATUS */}
             <col style={{ width: 40 }} />{/* RISK */}
@@ -298,6 +299,7 @@ export default function SpreadsTable({
             <col style={{ width: 68 }} />{/* GROSS */}
             <col style={{ width: 74 }} />{/* GROSS % */}
             <col style={{ width: 74 }} />{/* ANN G% */}
+            <col style={{ width: 70 }} />{/* TREND */}
             <col style={{ width: 64 }} />{/* NET */}
             <col style={{ width: 70 }} />{/* NET % */}
             <col style={{ width: 70 }} />{/* ANN N% */}
@@ -327,6 +329,7 @@ export default function SpreadsTable({
               <TH col="gross_spread" label="Gross" numeric />
               <TH col="gross_pct" label="Gross %" numeric />
               <TH col="ann_gross" label="Ann G%" numeric />
+              <th style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>Trend</th>
               <TH col="net_spread" label="Net" numeric />
               <TH col="net_pct" label="Net %" numeric />
               <TH col="ann_net" label="Ann N%" numeric />
@@ -346,7 +349,7 @@ export default function SpreadsTable({
           <tbody>
             {sorted.length === 0 ? (
               <tr>
-                <td colSpan={26} style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)" }}>
+                <td colSpan={27} style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)" }}>
                   No deals match the current filters.
                 </td>
               </tr>
@@ -478,6 +481,7 @@ export default function SpreadsTable({
                   <td className="num" style={{ color: spreadColor(row.gross_spread) }}>{formatNumber(row.gross_spread, 2)}</td>
                   <td className="num" style={{ color: spreadColor(row.gross_pct) }}>{formatPct(row.gross_pct)}</td>
                   <td className="num" style={{ color: spreadColor(row.ann_gross), fontWeight: 600 }}>{formatPct(row.ann_gross)}</td>
+                  <SparklineCell dealId={row.deal_id} />
                   <td className="num" style={{ color: spreadColor(row.net_spread) }}>{formatNumber(row.net_spread, 2)}</td>
                   <td className="num" style={{ color: spreadColor(row.net_pct) }}>{formatPct(row.net_pct)}</td>
                   <td className="num" style={{ color: spreadColor(row.ann_net), fontWeight: 600 }}>{formatPct(row.ann_net)}</td>
@@ -561,7 +565,7 @@ export default function SpreadsTable({
             <tr className="spreads-totals-row">
               <td></td>
               <td></td>
-              <td>Opportunity Set ({dealsWithPrices} deals)</td>
+              <td>Opp. Set ({dealsWithPrices} deals)</td>
               <td></td>
               <td></td>
               <td></td>
@@ -571,6 +575,7 @@ export default function SpreadsTable({
               <td></td>
               <td className="num">{totals.avg_gross_pct != null ? formatPct(totals.avg_gross_pct) : "—"}</td>
               <td className="num">{totals.avg_ann_gross != null ? formatPct(totals.avg_ann_gross) : "—"}</td>
+              <td></td>{/* TREND */}
               <td></td>
               <td className="num">{totals.avg_net_pct != null ? formatPct(totals.avg_net_pct) : "—"}</td>
               <td className="num">{totals.avg_ann_net != null ? formatPct(totals.avg_ann_net) : "—"}</td>
@@ -590,5 +595,50 @@ export default function SpreadsTable({
         </table>
       </div>
     </div>
+  );
+}
+
+/* ── Sparkline cell ──────────────────────────────────────────────── */
+
+function SparklineCell({ dealId }: { dealId: number }) {
+  const [points, setPoints] = useState<SparklinePoint[]>([]);
+
+  useEffect(() => {
+    getSparkline(dealId, 30).then(setPoints).catch(() => {});
+  }, [dealId]);
+
+  const values = points
+    .map((p) => p.ann_gross)
+    .filter((v): v is number => v != null);
+
+  if (values.length < 2) {
+    return <td style={{ padding: "4px 6px" }} />;
+  }
+
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const W = 64, H = 22;
+  const pts = values
+    .map((v, i) => `${(i / (values.length - 1)) * W},${H - ((v - min) / range) * (H - 2) - 1}`)
+    .join(" ");
+
+  const lastVal = values[values.length - 1];
+  const firstVal = values[0];
+  const color = lastVal > firstVal ? "#2ea86f" : lastVal < firstVal ? "#ef4444" : "var(--text-muted)";
+
+  return (
+    <td style={{ padding: "4px 6px" }}>
+      <svg width={W} height={H} style={{ display: "block" }}>
+        <polyline
+          points={pts}
+          fill="none"
+          stroke={color}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </svg>
+    </td>
   );
 }

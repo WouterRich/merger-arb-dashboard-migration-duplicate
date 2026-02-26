@@ -6,6 +6,8 @@ import type {
   FundRateCreate,
   FundSettings,
   FundSettingsUpdate,
+  MoverRow,
+  SparklinePoint,
   SpreadTerms,
   SpreadTermsCreate,
   SpreadsOverview,
@@ -122,4 +124,22 @@ export async function updateFundRate(
 
 export async function deleteFundRate(rateId: number): Promise<void> {
   await api.delete(`/spreads/fund-rates/${rateId}`);
+}
+
+// ── Sparkline + Movers ───────────────────────────────────────────
+
+export async function getSparkline(
+  dealId: number,
+  limit = 60,
+): Promise<SparklinePoint[]> {
+  const { data } = await api.get<SparklinePoint[]>(
+    `/spreads/sparkline/${dealId}`,
+    { params: { limit } },
+  );
+  return data;
+}
+
+export async function getMovers(): Promise<MoverRow[]> {
+  const { data } = await api.get<MoverRow[]>("/spreads/movers");
+  return data;
 }

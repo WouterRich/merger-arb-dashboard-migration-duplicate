@@ -152,3 +152,19 @@ export interface SpreadsOverview {
   totals: SpreadsTotals;
   deals_without_terms: DealWithoutTerms[];
 }
+
+export interface SparklinePoint {
+  price_date: string;
+  ann_gross: number | null;
+}
+
+export interface MoverRow {
+  deal_id: number;
+  target_ticker: string | null;
+  status: string | null;
+  current_ann_gross: number | null;
+  delta_1d: number | null;
+  delta_1w: number | null;
+  delta_1m: number | null;
+  px_date: string | null;
+}

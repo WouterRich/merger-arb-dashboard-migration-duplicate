@@ -1,4 +1,4 @@
-# AI Context — Merger Arb Dashboard v5.1.0
+# AI Context — Merger Arb Dashboard v5.2.0
 
 > **Read this first.** This document is written specifically for AI assistants (Claude, ChatGPT, Copilot, etc.) to quickly understand this codebase and continue development effectively.
 
@@ -70,20 +70,22 @@ These are non-negotiable standards from the IT department:
 | `backend/app/utils/spread_calc.py` | Core spread math engine (deal-type-aware funding/borrow/break) |
 | `backend/app/utils/deadline_calc.py` | 10-jurisdiction regulatory deadline computation |
 | `backend/app/utils/regulatory_sync.py` | Filing → calendar event sync |
-| `backend/app/api/routes/spreads.py` | Spread computation, fund settings, prices, rates |
+| `backend/app/api/routes/spreads.py` | Spread computation, fund settings, prices, rates, sparkline, movers |
 | `backend/app/api/routes/regulatory.py` | Regulatory filings CRUD + deadline engine |
 | `backend/app/api/routes/calendar.py` | Calendar CRUD + regulatory backpropagation |
 | `backend/app/api/routes/deals.py` | Deal CRUD + auto-CIK |
-| `frontend/src/components/spreads/SpreadsTable.tsx` | Main spreads view (filters, inline edit, totals, colgroup) |
+| `frontend/src/components/spreads/SpreadsTable.tsx` | Main spreads view (filters, inline edit, totals, sparkline Trend column) |
 | `frontend/src/components/deals/DealTable.tsx` | Main deals view (filters, inline edit, authority badges) |
 | `frontend/src/components/regulatory/RegulatoryGantt.tsx` | Gantt timeline v2 (date axis, tooltips, hover) |
 | `frontend/src/components/regulatory/RegulatoryTable.tsx` | Table + grouped views with sorting |
+| `frontend/src/components/regulatory/UpcomingDeadlines.tsx` | Deadline widget (reused in Dashboard right column) |
 | `frontend/src/components/research/ResearchList.tsx` | Research list, file upload UI, edit modal |
 | `frontend/src/components/common/DateInput.tsx` | Segment-based date picker (MM/DD/YYYY) |
+| `frontend/src/pages/DashboardPage.tsx` | Portfolio dashboard — all summary, viz, table widgets + sub-components |
 | `frontend/src/utils/format.ts` | All formatting/color/date helpers |
 | `frontend/src/index.css` | All styling (light theme, tables, Gantt, regulatory) |
 
-## Spread Calculation Logic (v5.1.0)
+## Spread Calculation Logic (v5.2.0)
 
 The spread engine in `spread_calc.py` is deal-type-aware:
 
@@ -103,7 +105,7 @@ The spread engine in `spread_calc.py` is deal-type-aware:
 ### Position Sizing
 `max_shares = risk_per_deal_EUR / (|downside_per_share| × fx_rate)`
 
-## Regulatory Engine (v5.1.0)
+## Regulatory Engine (v5.2.0)
 
 ### Deadline Computation (`deadline_calc.py`)
 - 10 jurisdictions with configurable presets (phases, calendar/working day types, day counts)
@@ -121,6 +123,50 @@ The spread engine in `spread_calc.py` is deal-type-aware:
 - Prior phases: hatched/striped fill; Current: solid authority color
 - Date axis with auto-scaling ticks, hover crosshair, phase tooltips
 - Deadline dashed lines with date labels, filing dots, completed checkmarks
+
+## Dashboard Architecture (v5.2.0)
+
+`DashboardPage.tsx` is the `/` landing route. Fetches six data sources simultaneously:
+- `listDeals()` → deal status counts, approaching close
+- `getSpreadsOverview()` → spread rows + totals
+- `listCalendarEvents()` → next 7 days
+- `listRegulatoryFilings()` → regulatory deadlines widget
+- `listJurisdictions()` → phase labels for deadlines widget
+- `getMovers()` → top movers data
+
+### Layout (top to bottom)
+1. **5 summary cards**: Active Deals · Avg Ann Gross % · Avg Ann Net % · Total Potential Gain · Avg Impl Prob (weighted by gain €)
+2. **Visualization row (3 cards)**: Risk Distribution bar · Deal Type Mix bar · Region Breakdown SVG donut (all controlled by shared `#/€` toggle)
+3. **Main 2-column grid** (left `1fr` + right `340px` sticky):
+   - Left: Deal Status pills → Approaching Close (30/60/90d toggle, urgency borders, sticky thead) → Top Movers 1D/1W/1M → Top by Potential Gain (show-more)
+   - Right (sticky): 7-day calendar events (scrollable, 300px max) + Regulatory Deadlines (scrollable, 300px max)
+
+### Sub-components (bottom of DashboardPage.tsx)
+- `SummaryCard` — KPI card with label/value/sub
+- `RiskDistributionCard` — stacked CSS bar with `#/€` toggle (owns the shared `vizMode` state)
+- `DealTypeMixCard` — stacked CSS bar for Cash/Stock/Combo
+- `RegionDonutCard` — SVG donut (120×120, inner radius 36, outer 52) using `sectorPath()` helper
+- `sectorPath(cx, cy, outerR, innerR, startDeg, sweep)` — pure function returning SVG arc `d` attribute
+
+### Weighted Impl Prob
+```typescript
+const weightedImplProb = Σ(impl_prob × gain_eur) / Σ(gain_eur)
+// Only rows where gain_eur > 0 are included
+```
+
+### Sparkline (SpreadsTable)
+`SparklineCell` sub-component at bottom of `SpreadsTable.tsx`:
+- Fetches `GET /spreads/sparkline/{dealId}?limit=30` lazily after mount
+- Renders 64×22 SVG `<polyline>` — green if last > first, red if worsened
+- Column placed after Ann G% column, 70px wide
+
+### New Backend Endpoints (v5.2.0)
+- `GET /spreads/sparkline/{deal_id}?limit=60` → `SparklinePointResponse[]` (price_date, ann_gross)
+  - Fetches DealPrice history, computes ann_gross via `compute_spreads()` for each historical price
+  - Annualizes using today's expected_close_date (consistent baseline across all points)
+- `GET /spreads/movers` → `MoverRowResponse[]` (sorted by abs(delta_1d) desc)
+  - For each active deal with terms: computes current + T-1/T-7/T-30 ann_gross
+  - delta = current_ann_gross − historical_ann_gross
 
 ## Data Model
 
@@ -146,20 +192,7 @@ A critical gotcha: in Pydantic v2 with FastAPI, fields declared as `field: str |
 
 **Rule**: For fields that should always appear in the API response, declare them as `field: str | None` (no default). Only use `= None` if the field is truly optional in the schema and you're okay with it being omitted from JSON.
 
-## Dashboard Architecture (v5.1.0)
-
-`DashboardPage.tsx` is the `/` landing route. It fetches three data sources simultaneously:
-- `listDeals()` → deal status counts, approaching close (within 60 days)
-- `getSpreadsOverview()` → `SpreadsTotals` (avg_ann_gross, avg_ann_net, gain_eur, avg_impl_prob) + `spreads[]` for Top 10
-- `listCalendarEvents()` → next 7 days of upcoming events
-
-**5 summary cards**: Active Deals · Avg Ann Gross % · Avg Ann Net % · Total Potential Gain · Avg Impl Prob
-
-**Top 10 by Potential Gain** columns: Risk dot · Ticker (link) · Status badge · Ann Gross % · Ann Net % · Gain €
-
-Risk dot colors: `#2ea86f` (green), `#f59e0b` (yellow), `#ef4444` (red); empty circle for unset.
-
-## Risk Sort Pattern (v5.1.0)
+## Risk Sort Pattern (v5.2.0)
 
 Both `DealTable.tsx` and `SpreadsTable.tsx` support sorting by `risk_flag`:
 ```typescript
@@ -170,7 +203,7 @@ Ascending sort: null/unset first → green → yellow → red.
 
 `SpreadsTable` branches on `sortKey === "risk_flag"` before the generic comparator, since the generic one uses `(a as Record<string,unknown>)[sortKey]` which doesn't handle custom sort orders.
 
-## Regulatory Inline Deadline Edit (v5.1.0)
+## Regulatory Inline Deadline Edit (v5.2.0)
 
 In `RegulatoryTable.tsx`:
 - `TableRow` has local `useState` for `editingDeadline` / `deadlineVal`
@@ -180,7 +213,7 @@ In `RegulatoryTable.tsx`:
 
 API call from `RegulatoryPage.tsx`: `updateRegulatoryFiling(id, { deadline_override: isoString })` → sets `deadline_is_manual = true` on backend.
 
-## What's Working (v5.1.0)
+## What's Working (v5.2.0)
 
 - ✅ Full deal CRUD with auto-CIK resolution (fixed: empty-string CIK normalization)
 - ✅ Multi-select filter dropdowns on Deals and Spreads pages
@@ -206,15 +239,22 @@ API call from `RegulatoryPage.tsx`: `updateRegulatoryFiling(id, { deadline_overr
 - ✅ Numeric cell font: DM Sans + `tabular-nums` (no slashed zeros)
 - ✅ Manual risk flag (Red/Yellow/Green cyclic dot) — inline-editable on Deals and Spreads tables
 - ✅ Risk flag sortable on Deals and Spreads (RISK_ORDER: green=1, yellow=2, red=3)
-- ✅ Portfolio Dashboard: 5 summary cards, approaching close table, Top 10 by potential gain, 7-day calendar widget
-- ✅ `SpreadsTotals` type extended with `avg_ann_gross` and `avg_impl_prob`
+- ✅ Ann Gross sparkline Trend column in SpreadsTable (30-point SVG polyline, lazy per-row fetch)
+- ✅ Top Movers widget on Dashboard (1D/1W/1M tab toggle, colored deltas, sorted by abs change)
+- ✅ Dashboard visualization row: Risk Distribution bar + Deal Type Mix bar + Region Breakdown donut
+- ✅ Dashboard approaching close: 30/60/90d configurable window, urgency left-border, sticky thead scroll
+- ✅ Dashboard Top by Gain: show-more toggle for portfolios with >10 deals
+- ✅ Dashboard weighted avg implied probability (Σ impl_prob × gain_eur / Σ gain_eur)
+- ✅ Regulatory Deadlines widget in dashboard right column (UpcomingDeadlines component reused)
+- ✅ Calendar event titles as clickable links in 7-day widget
+- ✅ Dashboard right column sticky positioning; all scrollable sections have bounded max-heights
 - ✅ Light theme UI, all IT guidelines met
 
 ## What's NOT Working Yet (Roadmap)
 
 See `MIGRATION_STATUS.md` for the full prioritised backlog. Summary:
 
-1. **Price history sparkline** — SVG trend per deal on Spreads table (Medium, Medium effort)
+1. **Net exposure tracking** — requires `current_position` field on Deal; blocked until MariaDB deployment
 2. **Batch export** — "Export All Active Deals" button (Low, Small effort)
 
 ## How to Run

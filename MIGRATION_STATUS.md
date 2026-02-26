@@ -1,7 +1,7 @@
 # Migration Status
 
 > Tracks feature parity between the old Flask app and this new FastAPI + React app.
-> Last updated: 2026-02-26 (v5.1.0)
+> Last updated: 2026-02-26 (v5.2.0)
 
 ## ✅ Complete
 
@@ -55,19 +55,25 @@
 | IT compliance | Typed schemas, centralized errors, logging, no `any`, connection pool |
 | Deal risk flag | Manual Red / Yellow / Green indicator per deal. `risk_flag` enum on `Deal` model; cyclic inline-edit (click dot to cycle); visible on Deals and Spreads tables |
 | Risk flag sortable | Sortable Risk column on both DealTable and SpreadsTable. Sort order: null first → green → yellow → red (RISK_ORDER mapping) |
-| Portfolio Dashboard | `DashboardPage.tsx` at `/` with: 5 summary cards (Active Deals, Avg Ann Gross %, Avg Ann Net %, Total Potential Gain €, Avg Impl Prob), deal status breakdown, approaching-close table (60-day window), Top 10 by potential gain table, 7-day calendar events widget |
 | Regulatory inline deadline edit | Double-click any Deadline cell in table or grouped view to edit in place. DateInput with Enter/blur commit, Escape cancel. ✎ indicator when deadline is manually overridden (`deadline_is_manual = true`) |
 | SpreadsTotals type | Extended frontend `SpreadsTotals` with `avg_ann_gross: number \| null` and `avg_impl_prob: number \| null` to match backend response |
+| Ann Gross sparkline | New `Trend` column in SpreadsTable showing 30-point SVG polyline of ann_gross % history per deal. Backend: `GET /spreads/sparkline/{deal_id}`. Green if spread improved, red if worsened. `SparklineCell` lazily fetches after mount. |
+| Top Movers widget | Dashboard card showing biggest 1D/1W/1M ann_gross % changes per deal. Backend: `GET /spreads/movers`. Tab pills toggle period; colored delta cells (green/red). |
+| Dashboard visualization row | 3 new cards between summary cards and main content: Risk Distribution stacked bar, Deal Type Mix stacked bar, Region Breakdown SVG donut. Shared `#/€` notional toggle. |
+| Dashboard approaching close | Configurable 30/60/90-day window (pill toggle); urgency left-border on rows (red ≤14d, amber ≤30d); scrollable table with sticky header. |
+| Dashboard show-more toggle | "Top by Potential Gain" shows 10 rows by default; "Show all N / Show less" button when portfolio exceeds 10 deals. |
+| Weighted avg implied prob | 5th summary card now shows `Σ(impl_prob × gain_eur) / Σ(gain_eur)` instead of simple average. |
+| Regulatory deadlines widget | `UpcomingDeadlines` component reused in right column of Dashboard (below 7-day events). Scrollable, max 12 items. |
+| Calendar event title links | Event titles in the 7-day calendar widget are clickable `<Link>` to the deal detail page. |
+| Dashboard responsive layout | Right column uses `position: sticky; top: 24px`. All table sections have scroll containers with sticky headers. Scales gracefully with more data. |
+| Portfolio Dashboard | Complete dashboard at `/` — 5 summary cards, viz row (risk/type/region), status pills, approaching-close (configurable), top movers (1D/1W/1M), top-by-gain (show-more), 7-day events + regulatory deadlines (sticky right column) |
 
 ## 🟡 Planned (Roadmap)
 
-### 1. Price History Sparkline on Spreads Table
-**Priority: Medium** · **Effort: Medium**
+### 1. Net Exposure Tracking
+**Priority: Medium** · **Effort: Medium** · **Blocked: needs MariaDB deploy**
 
-Inline SVG sparkline per deal row on the Spreads table showing net spread trend over the
-last N price submissions. Data already stored in `DealPrice` table; API endpoint
-`GET /spreads/prices/{deal_id}` already exists. Requires a new narrow column in SpreadsTable
-and a price-history fetch per deal.
+Add a `current_position` field to `Deal` (number of shares currently held). Use it to compute actual risk/gain based on real position size, not just theoretical max. Planned for when the production MariaDB database is deployed.
 
 ### 2. Batch Export
 **Priority: Low** · **Effort: Small**

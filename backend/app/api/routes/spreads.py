@@ -1,6 +1,6 @@
 """Spreads API — spread terms, prices, fund settings, and computed overview."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlmodel import Session, col, select
@@ -14,6 +14,8 @@ from app.api.schemas.spread import (
     FundRateResponse,
     FundSettingsResponse,
     FundSettingsUpdate,
+    MoverRowResponse,
+    SparklinePointResponse,
     SpreadRowResponse,
     SpreadTermsCreate,
     SpreadTermsResponse,
@@ -306,6 +308,115 @@ def spreads_overview(
         ),
         deals_without_terms=deals_without_terms,
     )
+
+
+# ── Sparkline (ann_gross history per deal) ───────────────────────
+
+
+@router.get("/sparkline/{deal_id}", response_model=list[SparklinePointResponse])
+def get_sparkline(
+    deal_id: int,
+    limit: int = 60,
+    session: Session = Depends(get_session),
+) -> list[SparklinePointResponse]:
+    """Return ann_gross computed for each historical price point for a deal."""
+    deal = session.get(Deal, deal_id)
+    if not deal:
+        raise NotFoundError("Deal", deal_id)
+    terms = session.exec(
+        select(SpreadTerms).where(SpreadTerms.deal_id == deal_id)
+    ).first()
+    if not terms:
+        return []
+
+    fund_settings = _get_fund_settings(session)
+    rates_map = _get_rates_map(session)
+
+    prices = session.exec(
+        select(DealPrice)
+        .where(DealPrice.deal_id == deal_id)
+        .order_by(col(DealPrice.price_date).asc())
+        .limit(limit)
+    ).all()
+
+    result = []
+    for price in prices:
+        target_px = terms.price_override_target if terms.price_override_target is not None else price.target_price
+        acquirer_px = terms.price_override_acquirer if terms.price_override_acquirer is not None else price.acquirer_price
+        calc = compute_spreads(deal, terms, target_px, acquirer_px, fund_settings, rates_map)
+        result.append(SparklinePointResponse(
+            price_date=price.price_date,
+            ann_gross=round(calc.ann_gross, 2) if calc and calc.ann_gross is not None else None,
+        ))
+
+    return result
+
+
+# ── Top movers (ann_gross delta over 1d/1w/1m) ───────────────────
+
+
+@router.get("/movers", response_model=list[MoverRowResponse])
+def get_movers(
+    session: Session = Depends(get_session),
+) -> list[MoverRowResponse]:
+    """Return ann_gross deltas (1d/1w/1m) for all active deals with price history."""
+    fund_settings = _get_fund_settings(session)
+    rates_map = _get_rates_map(session)
+    today = date.today()
+
+    statement = (
+        select(Deal, SpreadTerms)
+        .join(SpreadTerms, SpreadTerms.deal_id == Deal.id)
+        .where(Deal.status == "active")
+        .order_by(col(Deal.target_ticker))
+    )
+    rows = session.exec(statement).all()
+
+    result: list[MoverRowResponse] = []
+    for deal, terms in rows:
+        current_price = _get_latest_prices(session, deal.id)
+        if not current_price:
+            continue
+
+        target_px = terms.price_override_target if terms.price_override_target is not None else current_price.target_price
+        acquirer_px = terms.price_override_acquirer if terms.price_override_acquirer is not None else current_price.acquirer_price
+        current_calc = compute_spreads(deal, terms, target_px, acquirer_px, fund_settings, rates_map)
+        if not current_calc or current_calc.ann_gross is None:
+            continue
+
+        def hist_ann_gross(days_ago: int) -> float | None:
+            cutoff = today - timedelta(days=days_ago)
+            hist = session.exec(
+                select(DealPrice)
+                .where(DealPrice.deal_id == deal.id, DealPrice.price_date <= cutoff)
+                .order_by(col(DealPrice.price_date).desc())
+                .limit(1)
+            ).first()
+            if not hist:
+                return None
+            h_target = terms.price_override_target if terms.price_override_target is not None else hist.target_price
+            h_acquirer = terms.price_override_acquirer if terms.price_override_acquirer is not None else hist.acquirer_price
+            h_calc = compute_spreads(deal, terms, h_target, h_acquirer, fund_settings, rates_map)
+            return h_calc.ann_gross if h_calc else None
+
+        ag_1d = hist_ann_gross(1)
+        ag_1w = hist_ann_gross(7)
+        ag_1m = hist_ann_gross(30)
+        cur = current_calc.ann_gross
+
+        result.append(MoverRowResponse(
+            deal_id=deal.id,
+            target_ticker=deal.target_ticker,
+            status=deal.status,
+            current_ann_gross=round(cur, 2),
+            delta_1d=round(cur - ag_1d, 2) if ag_1d is not None else None,
+            delta_1w=round(cur - ag_1w, 2) if ag_1w is not None else None,
+            delta_1m=round(cur - ag_1m, 2) if ag_1m is not None else None,
+            px_date=current_price.price_date,
+        ))
+
+    result.sort(key=lambda r: abs(r.delta_1d) if r.delta_1d is not None else 0, reverse=True)
+    return result
 
 
 # ── Spread terms CRUD ────────────────────────────────────────────

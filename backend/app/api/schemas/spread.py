@@ -280,3 +280,26 @@ class FundConfig:
     fund_size: float = 0.0
     risk_per_deal: float = 0.0
     base_currency: str = "EUR"
+
+
+# ── Sparkline + Movers ───────────────────────────────────────────
+
+
+class SparklinePointResponse(BaseModel):
+    """A single ann_gross data point for a deal's sparkline."""
+
+    price_date: date
+    ann_gross: float | None
+
+
+class MoverRowResponse(BaseModel):
+    """A deal's ann_gross change over 1d/1w/1m periods."""
+
+    deal_id: int
+    target_ticker: str | None
+    status: str | None
+    current_ann_gross: float | None
+    delta_1d: float | None
+    delta_1w: float | None
+    delta_1m: float | None
+    px_date: date | None

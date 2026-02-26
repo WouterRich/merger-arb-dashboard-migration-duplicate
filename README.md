@@ -1,4 +1,4 @@
-# M&A Merger Arb Dashboard v5.1
+# M&A Merger Arb Dashboard v5.2
 
 A full-stack merger arbitrage research and monitoring dashboard for tracking public M&A transactions. Built for hedge fund analysts who need to monitor deal spreads, regulatory timelines, SEC filings, and produce AI-ready research exports.
 
@@ -72,11 +72,14 @@ Backend reads from environment variables or `backend/.env`:
 ## Features
 
 ### Portfolio Dashboard
-- Summary cards: Active Deals, Avg Ann Gross %, Avg Ann Net %, Total Potential Gain (€), Avg Implied Probability
-- Deal status breakdown with links to Deals page
-- Deals approaching expected close date (within 60 days), color-coded by urgency
-- Top 10 deals by potential gain — Risk indicator, Ticker, Status, Ann Gross %, Ann Net %, Gain €
-- Upcoming calendar events (next 7 days), scrollable widget
+- **5 summary cards**: Active Deals, Avg Ann Gross %, Avg Ann Net %, Total Potential Gain (€), Avg Impl Prob (weighted by gain €)
+- **Visualization row**: Risk Distribution stacked bar · Deal Type Mix bar (Cash/Stock/Combo) · Region Breakdown SVG donut — all with count/notional (€) toggle
+- **Approaching Close table**: 30/60/90-day configurable window; urgency left-border (red ≤14d, amber ≤30d); scrollable with sticky header
+- **Top Movers**: biggest 1D/1W/1M ann_gross % changes with colored delta cells and tab toggle
+- **Top by Potential Gain**: Risk · Ticker · Status · Ann Gross % · Ann Net % · Gain € — show all / show less toggle
+- **7-day calendar events**: scrollable widget; ticker + event title both link to deal
+- **Regulatory Deadlines**: UpcomingDeadlines widget in right column (scrollable, up to 12 items)
+- Right column is sticky; all table sections have bounded scroll areas for use with large portfolios
 
 ### Deal Management
 - Full CRUD for M&A transactions with target/acquirer details, deal terms, dates, status
@@ -99,7 +102,7 @@ Backend reads from environment variables or `backend/.env`:
 - Fund-level settings: fund size, risk per deal (EUR), base currency
 - Multi-select filters with totals recalculation
 - Sortable Risk flag column (green → yellow → red)
-- Pixel-perfect totals row via `table-layout: fixed` + colgroup
+- **Ann Gross sparkline** (Trend column): 30-point SVG polyline of historical ann_gross % per deal; green if improved, red if worsened; lazily fetched per row
 
 ### Regulatory Tracking
 - 10-jurisdiction deadline computation engine (HSR, EC, CMA, ACCC, JFTC, CADE, SAMR, Canada, KFTC, Other)
@@ -155,7 +158,7 @@ merger-arb-dashboard-migration/
 │   │   │   │   ├── deals.py      # Deal CRUD + auto-CIK
 │   │   │   │   ├── regulatory.py # Regulatory filings + deadline engine
 │   │   │   │   ├── research.py   # Research items + SEC fetch + file upload
-│   │   │   │   └── spreads.py    # Spread computation + fund settings
+│   │   │   │   └── spreads.py    # Spread computation + sparkline + movers
 │   │   │   └── schemas/          # Pydantic request/response schemas
 │   │   ├── core/                 # Config, database, errors, logging
 │   │   ├── models/               # SQLModel ORM models (11 tables)
@@ -175,12 +178,12 @@ merger-arb-dashboard-migration/
 │   ├── components/
 │   │   ├── common/           # FilterDropdown, DateInput (segment-based), StatusBadge
 │   │   ├── deals/            # DealTable, DealForm
-│   │   ├── spreads/          # SpreadsTable, SpreadTermsForm, FundSettings
+│   │   ├── spreads/          # SpreadsTable (+ SparklineCell), SpreadTermsForm, FundSettings
 │   │   ├── calendar/         # CalendarView, CalendarMonthGrid, JsonImport
 │   │   ├── regulatory/       # RegulatoryTable, RegulatoryGantt, UpcomingDeadlines
 │   │   ├── research/         # ResearchList (file upload + edit modal)
 │   │   └── layout/           # AppLayout, Sidebar
-│   ├── pages/                # 7 route-level pages
+│   ├── pages/                # 7 route-level pages (DashboardPage is the main one)
 │   ├── types/                # TypeScript interfaces
 │   └── utils/format.ts       # Numbers, dates, colors, helpers
 │
@@ -208,6 +211,7 @@ CustomPrompt (N)                  Editable prompt templates (8 defaults)
 
 | Tag | Description |
 |-----|-------------|
+| `v5.2.0` | Dashboard overhaul: viz row (Risk/Type/Region cards), Top Movers widget, configurable approaching-close, weighted impl prob, regulatory deadlines widget, event title links, sticky right column; Ann Gross sparkline Trend column on SpreadsTable; new backend endpoints `/spreads/sparkline/{id}` and `/spreads/movers` |
 | `v5.1.0` | Risk flag sortable on Deals & Spreads; Dashboard redesigned (5 cards, 7-day calendar widget, Top 10 by potential gain); Regulatory inline deadline edit |
 | `v5.0.0` | Research file upload + edit modal; segment-based date input rewrite; CIK auto-resolution fix; table overflow fix; slashed-zero font fix (DM Sans tabular-nums); DealTable Actions column visible; roadmap defined |
 | `v3.2.0` | Regulatory engine (10 jurisdictions, Gantt v2, calendar sync), spread calc fixes (deal-type funding/borrow/break), native date pickers, table alignment |

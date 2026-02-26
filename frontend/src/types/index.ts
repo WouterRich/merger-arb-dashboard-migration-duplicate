@@ -21,6 +21,8 @@ export type {
   SpreadsTotals,
   DealWithoutTerms,
   SpreadsOverview,
+  SparklinePoint,
+  MoverRow,
 } from "./spread";
 
 export type {
