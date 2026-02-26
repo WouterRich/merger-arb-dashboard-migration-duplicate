@@ -1,4 +1,4 @@
-# M&A Merger Arb Dashboard v5
+# M&A Merger Arb Dashboard v5.1
 
 A full-stack merger arbitrage research and monitoring dashboard for tracking public M&A transactions. Built for hedge fund analysts who need to monitor deal spreads, regulatory timelines, SEC filings, and produce AI-ready research exports.
 
@@ -71,15 +71,23 @@ Backend reads from environment variables or `backend/.env`:
 
 ## Features
 
+### Portfolio Dashboard
+- Summary cards: Active Deals, Avg Ann Gross %, Avg Ann Net %, Total Potential Gain (€), Avg Implied Probability
+- Deal status breakdown with links to Deals page
+- Deals approaching expected close date (within 60 days), color-coded by urgency
+- Top 10 deals by potential gain — Risk indicator, Ticker, Status, Ann Gross %, Ann Net %, Gain €
+- Upcoming calendar events (next 7 days), scrollable widget
+
 ### Deal Management
 - Full CRUD for M&A transactions with target/acquirer details, deal terms, dates, status
 - Bloomberg-style tickers (e.g. `EA US Equity`) with auto-CIK resolution from SEC EDGAR
 - Multi-select filter dropdowns: Ticker, Status, Type, Region (defaults to Active)
 - Region color badges (NA=blue, EU=green, APAC=orange, LATAM=purple, MEA=gold)
 - Regulatory authority badges per deal (FTC/DOJ, EC, CMA etc. — only pending filings shown)
+- Manual risk flag (Red/Yellow/Green) — inline-editable cyclic dot on every deal row
 - Inline editing of Expected Close and Spread/Break via double-click
 - Segment-based date input: click MM, DD, or YYYY independently; typing never corrupts adjacent segments
-- Sortable columns with `table-layout: fixed` for guaranteed alignment
+- Sortable columns including Risk flag column; `table-layout: fixed` for guaranteed alignment
 
 ### Spread Analytics
 - Real-time spread computation: gross/net spread, annualized return, implied probability
@@ -90,6 +98,7 @@ Backend reads from environment variables or `backend/.env`:
 - Position sizing: `max_shares = risk_per_deal_EUR / (|downside| × fx_rate)`
 - Fund-level settings: fund size, risk per deal (EUR), base currency
 - Multi-select filters with totals recalculation
+- Sortable Risk flag column (green → yellow → red)
 - Pixel-perfect totals row via `table-layout: fixed` + colgroup
 
 ### Regulatory Tracking
@@ -98,6 +107,7 @@ Backend reads from environment variables or `backend/.env`:
 - Gantt timeline v2: date axis, hover crosshair, tooltips, legend, phase names on bars, deadline markers, filing dots
 - Upcoming deadlines sidebar (360px, 14 items, phase labels)
 - Table view with sortable columns + grouped-by-deal card view (toggle)
+- **Inline deadline edit**: double-click any Deadline cell to edit directly in table or grouped view
 - Ticker links navigate to deal detail regulatory tab
 - Calendar ↔ Regulatory bidirectional sync
 
@@ -170,7 +180,7 @@ merger-arb-dashboard-migration/
 │   │   ├── regulatory/       # RegulatoryTable, RegulatoryGantt, UpcomingDeadlines
 │   │   ├── research/         # ResearchList (file upload + edit modal)
 │   │   └── layout/           # AppLayout, Sidebar
-│   ├── pages/                # 6 route-level pages
+│   ├── pages/                # 7 route-level pages
 │   ├── types/                # TypeScript interfaces
 │   └── utils/format.ts       # Numbers, dates, colors, helpers
 │
@@ -198,6 +208,7 @@ CustomPrompt (N)                  Editable prompt templates (8 defaults)
 
 | Tag | Description |
 |-----|-------------|
+| `v5.1.0` | Risk flag sortable on Deals & Spreads; Dashboard redesigned (5 cards, 7-day calendar widget, Top 10 by potential gain); Regulatory inline deadline edit |
 | `v5.0.0` | Research file upload + edit modal; segment-based date input rewrite; CIK auto-resolution fix; table overflow fix; slashed-zero font fix (DM Sans tabular-nums); DealTable Actions column visible; roadmap defined |
 | `v3.2.0` | Regulatory engine (10 jurisdictions, Gantt v2, calendar sync), spread calc fixes (deal-type funding/borrow/break), native date pickers, table alignment |
 | `v3.0.0` | Code quality: typed schemas, deduplicated frontend, sec_fetcher cleanup |

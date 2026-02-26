@@ -28,6 +28,7 @@ class DealCreate(BaseModel):
     expected_close_date: date | None = None
     status: str = "active"
     region: str = "NA"
+    risk_flag: str | None = None
     investment_thesis: str | None = None
     notes: str | None = None
 
@@ -52,6 +53,7 @@ class DealUpdate(BaseModel):
     expected_close_date: date | None = None
     status: str | None = None
     region: str | None = None
+    risk_flag: str | None = None
     investment_thesis: str | None = None
     notes: str | None = None
 
@@ -82,6 +84,7 @@ class DealResponse(BaseModel):
     expected_close_date: date | None
     status: str
     region: str
+    risk_flag: str | None
     investment_thesis: str | None
     notes: str | None
     target_last_price: float | None

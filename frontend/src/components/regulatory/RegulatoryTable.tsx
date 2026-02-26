@@ -69,6 +69,7 @@ interface RegulatoryTableProps {
   onEdit: (filing: RegulatoryFiling) => void;
   onDelete: (filingId: number) => void;
   onAdd: () => void;
+  onInlineDeadline: (filingId: number, deadlineIso: string | null) => void;
 }
 
 export function RegulatoryTable({
@@ -78,6 +79,7 @@ export function RegulatoryTable({
   onEdit,
   onDelete,
   onAdd,
+  onInlineDeadline,
 }: RegulatoryTableProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("deadline");
@@ -120,6 +122,7 @@ export function RegulatoryTable({
         onToggleHistory={(id) => setExpandedId(expandedId === id ? null : id)}
         onEdit={onEdit}
         onDelete={onDelete}
+        onInlineDeadline={onInlineDeadline}
         onNavigate={(dealId) => navigate(`/deals/${dealId}`, { state: { tab: "regulatory" } })}
       />
     );
@@ -163,6 +166,7 @@ export function RegulatoryTable({
                 onToggleHistory={() => setExpandedId(isExpanded ? null : f.id)}
                 onEdit={() => onEdit(f)}
                 onDelete={() => onDelete(f.id)}
+                onInlineDeadline={onInlineDeadline}
                 onNavigate={() => navigate(`/deals/${f.deal_id}`, { state: { tab: "regulatory" } })}
               />
             );
@@ -186,6 +190,7 @@ interface TableRowProps {
   onToggleHistory: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onInlineDeadline: (filingId: number, deadlineIso: string | null) => void;
   onNavigate: () => void;
 }
 
@@ -200,8 +205,11 @@ function TableRow({
   onToggleHistory,
   onEdit,
   onDelete,
+  onInlineDeadline,
   onNavigate,
 }: TableRowProps) {
+  const [editingDeadline, setEditingDeadline] = useState(false);
+  const [deadlineVal, setDeadlineVal] = useState("");
   const preset = presets.find((p) => p.authority === f.authority);
   const phaseLabel = preset?.phases.find((p) => p.key === f.phase)?.label || humanize(f.phase || "—");
   const isCompleted = f.status === "completed";
@@ -242,10 +250,36 @@ function TableRow({
           )}
         </td>
         <td style={{ whiteSpace: "nowrap" }}>{formatDate(f.filing_date)}</td>
-        <td style={{ whiteSpace: "nowrap" }}>
-          {formatDate(f.statutory_deadline)}
-          {f.deadline_is_manual && (
-            <span title="Manual override" style={{ marginLeft: 4, opacity: 0.5 }}>✎</span>
+        <td
+          className="editable-cell"
+          style={{ whiteSpace: "nowrap" }}
+          onDoubleClick={() => {
+            setEditingDeadline(true);
+            setDeadlineVal(isoToDisplay(f.statutory_deadline));
+          }}
+        >
+          {editingDeadline ? (
+            <DateInput
+              className="inline-input"
+              value={deadlineVal}
+              onChange={setDeadlineVal}
+              onBlurCommit={() => {
+                onInlineDeadline(f.id, displayToIso(deadlineVal) || null);
+                setEditingDeadline(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { onInlineDeadline(f.id, displayToIso(deadlineVal) || null); setEditingDeadline(false); }
+                if (e.key === "Escape") setEditingDeadline(false);
+              }}
+              autoFocus
+            />
+          ) : (
+            <span className="editable-value">
+              {formatDate(f.statutory_deadline)}
+              {f.deadline_is_manual && (
+                <span title="Manual override" style={{ marginLeft: 4, opacity: 0.5 }}>✎</span>
+              )}
+            </span>
           )}
         </td>
         <td>
@@ -334,6 +368,47 @@ function TableRow({
   );
 }
 
+/* ── Grouped deadline inline edit field ───────────────────────── */
+
+function GroupedDeadlineField({
+  filing: f,
+  onInlineDeadline,
+}: {
+  filing: RegulatoryFiling;
+  onInlineDeadline: (filingId: number, deadlineIso: string | null) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState("");
+
+  return (
+    <div className="reg-grouped-field">
+      <span className="reg-grouped-label">Deadline</span>
+      {editing ? (
+        <DateInput
+          className="inline-input"
+          value={val}
+          onChange={setVal}
+          onBlurCommit={() => { onInlineDeadline(f.id, displayToIso(val) || null); setEditing(false); }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { onInlineDeadline(f.id, displayToIso(val) || null); setEditing(false); }
+            if (e.key === "Escape") setEditing(false);
+          }}
+          autoFocus
+        />
+      ) : (
+        <span
+          className="editable-value"
+          style={{ cursor: "text" }}
+          onDoubleClick={() => { setEditing(true); setVal(isoToDisplay(f.statutory_deadline)); }}
+        >
+          {formatDate(f.statutory_deadline)}
+          {f.deadline_is_manual && <span style={{ marginLeft: 4, opacity: 0.5 }}>✎</span>}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /* ── Grouped (deal-by-deal) view ──────────────────────────────── */
 
 interface GroupedViewProps {
@@ -343,6 +418,7 @@ interface GroupedViewProps {
   onToggleHistory: (id: number) => void;
   onEdit: (filing: RegulatoryFiling) => void;
   onDelete: (filingId: number) => void;
+  onInlineDeadline: (filingId: number, deadlineIso: string | null) => void;
   onNavigate: (dealId: number) => void;
 }
 
@@ -353,6 +429,7 @@ function GroupedView({
   onToggleHistory,
   onEdit,
   onDelete,
+  onInlineDeadline,
   onNavigate,
 }: GroupedViewProps) {
   // Group filings by deal_id
@@ -456,13 +533,10 @@ function GroupedView({
                         <span className="reg-grouped-label">Filed</span>
                         <span>{formatDate(f.filing_date)}</span>
                       </div>
-                      <div className="reg-grouped-field">
-                        <span className="reg-grouped-label">Deadline</span>
-                        <span>
-                          {formatDate(f.statutory_deadline)}
-                          {f.deadline_is_manual && <span style={{ marginLeft: 4, opacity: 0.5 }}>✎</span>}
-                        </span>
-                      </div>
+                      <GroupedDeadlineField
+                        filing={f}
+                        onInlineDeadline={onInlineDeadline}
+                      />
                       <div className="reg-grouped-field">
                         <span className="reg-grouped-label">Days</span>
                         <span style={{

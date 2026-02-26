@@ -18,7 +18,10 @@ type SortKey =
   | "status" | "target_ticker" | "target_company" | "acquirer_company"
   | "region" | "deal_currency" | "deal_type" | "deal_price"
   | "announcement_date" | "expected_close_date" | "spread_on_break"
-  | "research_count" | "regulatory_count";
+  | "research_count" | "regulatory_count" | "risk_flag";
+
+const RISK_ORDER: Record<string, number> = { green: 1, yellow: 2, red: 3 };
+function riskSortVal(v: string | null) { return v ? (RISK_ORDER[v] ?? 99) : 0; }
 
 type SortDir = "asc" | "desc";
 
@@ -119,6 +122,8 @@ export default function DealTable({
       } else if (sortKey === "regulatory_count") {
         av = (regulatoryAuthorities.get(a.id) ?? []).length;
         bv = (regulatoryAuthorities.get(b.id) ?? []).length;
+      } else if (sortKey === "risk_flag") {
+        return (riskSortVal(a.risk_flag) - riskSortVal(b.risk_flag)) * (sortDir === "asc" ? 1 : -1);
       } else {
         av = a[sortKey as keyof Deal];
         bv = b[sortKey as keyof Deal];
@@ -165,6 +170,17 @@ export default function DealTable({
     setEditValue("");
   }
 
+  function cycleRiskFlag(deal: Deal) {
+    const cycle: Record<string, string | null> = {
+      "": "green", green: "yellow", yellow: "red", red: null,
+    };
+    const current = deal.risk_flag ?? "";
+    const next = Object.prototype.hasOwnProperty.call(cycle, current)
+      ? cycle[current]
+      : "green";
+    onInlineUpdate(deal.id, { risk_flag: next });
+  }
+
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter") commitEdit();
     if (e.key === "Escape") cancelEdit();
@@ -198,6 +214,7 @@ export default function DealTable({
         <table style={{ width: "100%", minWidth: 1000, tableLayout: "fixed" }}>
           <colgroup>
             <col style={{ width: "6%" }} />   {/* STATUS */}
+            <col style={{ width: "3%" }} />   {/* RISK */}
             <col style={{ width: "6.5%" }} /> {/* TICKER */}
             <col style={{ width: "12%" }} />  {/* TARGET */}
             <col style={{ width: "10%" }} />  {/* ACQUIRER */}
@@ -210,12 +227,15 @@ export default function DealTable({
             <col style={{ width: "6.5%" }} /> {/* SPREAD/BREAK */}
             <col style={{ width: "4%" }} />   {/* RESEARCH */}
             <col style={{ width: "8.5%" }} /> {/* REGULATORY */}
-            <col style={{ width: "14%" }} />  {/* ACTIONS */}
+            <col style={{ width: "11%" }} />  {/* ACTIONS */}
           </colgroup>
           <thead>
             <tr>
               <th className="sortable" onClick={() => handleSort("status")}>
                 Status <SortIndicator col="status" />
+              </th>
+              <th style={{ textAlign: "center", cursor: "pointer" }} onClick={() => handleSort("risk_flag")} title="Sort by risk flag">
+                Risk <SortIndicator col="risk_flag" />
               </th>
               <th className="sortable" onClick={() => handleSort("target_ticker")}>
                 Ticker <SortIndicator col="target_ticker" />
@@ -259,7 +279,7 @@ export default function DealTable({
           <tbody>
             {sorted.length === 0 ? (
               <tr>
-                <td colSpan={14} style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)" }}>
+                <td colSpan={15} style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)" }}>
                   No deals match the current filters.
                 </td>
               </tr>
@@ -279,6 +299,32 @@ export default function DealTable({
                 <tr key={deal.id}>
                   <td>
                     <StatusBadge status={deal.status} />
+                  </td>
+                  <td
+                    style={{ textAlign: "center", cursor: "pointer" }}
+                    onClick={() => cycleRiskFlag(deal)}
+                    title="Click to cycle risk flag (green → yellow → red → clear)"
+                  >
+                    {deal.risk_flag ? (
+                      <span style={{
+                        display: "inline-block",
+                        width: 10,
+                        height: 10,
+                        borderRadius: "50%",
+                        background:
+                          deal.risk_flag === "green" ? "#2ea86f"
+                          : deal.risk_flag === "yellow" ? "#f59e0b"
+                          : "#ef4444",
+                      }} />
+                    ) : (
+                      <span style={{
+                        display: "inline-block",
+                        width: 10,
+                        height: 10,
+                        borderRadius: "50%",
+                        border: "1.5px solid var(--border)",
+                      }} />
+                    )}
                   </td>
                   <td>
                     <strong className="ticker-link"

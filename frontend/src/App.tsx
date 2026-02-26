@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import AppLayout from "./components/layout/AppLayout";
+import DashboardPage from "./pages/DashboardPage";
 import DealsPage from "./pages/DealsPage";
 import DealDetailPage from "./pages/DealDetailPage";
 import SpreadsPage from "./pages/SpreadsPage";
@@ -12,7 +13,8 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route element={<AppLayout />}>
-          <Route path="/" element={<DealsPage />} />
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/deals" element={<DealsPage />} />
           <Route path="/deals/:dealId" element={<DealDetailPage />} />
           <Route path="/spreads" element={<SpreadsPage />} />
           <Route path="/calendar" element={<CalendarPage />} />

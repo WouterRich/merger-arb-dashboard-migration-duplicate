@@ -60,6 +60,11 @@ export default function RegulatoryPage() {
     refetch();
   }
 
+  async function handleInlineDeadline(filingId: number, deadlineIso: string | null) {
+    await updateRegulatoryFiling(filingId, { deadline_override: deadlineIso });
+    refetch();
+  }
+
   async function handleDelete() {
     if (!deleteId) return;
     await deleteRegulatoryFiling(deleteId);
@@ -152,6 +157,7 @@ export default function RegulatoryPage() {
                 onEdit={(f) => setEditFiling(f)}
                 onDelete={(id) => setDeleteId(id)}
                 onAdd={() => setShowForm(true)}
+                onInlineDeadline={handleInlineDeadline}
               />
             </div>
           </div>

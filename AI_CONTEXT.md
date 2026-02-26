@@ -1,4 +1,4 @@
-# AI Context — Merger Arb Dashboard v5.0.0
+# AI Context — Merger Arb Dashboard v5.1.0
 
 > **Read this first.** This document is written specifically for AI assistants (Claude, ChatGPT, Copilot, etc.) to quickly understand this codebase and continue development effectively.
 
@@ -83,7 +83,7 @@ These are non-negotiable standards from the IT department:
 | `frontend/src/utils/format.ts` | All formatting/color/date helpers |
 | `frontend/src/index.css` | All styling (light theme, tables, Gantt, regulatory) |
 
-## Spread Calculation Logic (v5.0.0)
+## Spread Calculation Logic (v5.1.0)
 
 The spread engine in `spread_calc.py` is deal-type-aware:
 
@@ -103,7 +103,7 @@ The spread engine in `spread_calc.py` is deal-type-aware:
 ### Position Sizing
 `max_shares = risk_per_deal_EUR / (|downside_per_share| × fx_rate)`
 
-## Regulatory Engine (v5.0.0)
+## Regulatory Engine (v5.1.0)
 
 ### Deadline Computation (`deadline_calc.py`)
 - 10 jurisdictions with configurable presets (phases, calendar/working day types, day counts)
@@ -146,7 +146,41 @@ A critical gotcha: in Pydantic v2 with FastAPI, fields declared as `field: str |
 
 **Rule**: For fields that should always appear in the API response, declare them as `field: str | None` (no default). Only use `= None` if the field is truly optional in the schema and you're okay with it being omitted from JSON.
 
-## What's Working (v5.0.0)
+## Dashboard Architecture (v5.1.0)
+
+`DashboardPage.tsx` is the `/` landing route. It fetches three data sources simultaneously:
+- `listDeals()` → deal status counts, approaching close (within 60 days)
+- `getSpreadsOverview()` → `SpreadsTotals` (avg_ann_gross, avg_ann_net, gain_eur, avg_impl_prob) + `spreads[]` for Top 10
+- `listCalendarEvents()` → next 7 days of upcoming events
+
+**5 summary cards**: Active Deals · Avg Ann Gross % · Avg Ann Net % · Total Potential Gain · Avg Impl Prob
+
+**Top 10 by Potential Gain** columns: Risk dot · Ticker (link) · Status badge · Ann Gross % · Ann Net % · Gain €
+
+Risk dot colors: `#2ea86f` (green), `#f59e0b` (yellow), `#ef4444` (red); empty circle for unset.
+
+## Risk Sort Pattern (v5.1.0)
+
+Both `DealTable.tsx` and `SpreadsTable.tsx` support sorting by `risk_flag`:
+```typescript
+const RISK_ORDER: Record<string, number> = { green: 1, yellow: 2, red: 3 };
+function riskSortVal(v: string | null) { return v ? (RISK_ORDER[v] ?? 99) : 0; }
+```
+Ascending sort: null/unset first → green → yellow → red.
+
+`SpreadsTable` branches on `sortKey === "risk_flag"` before the generic comparator, since the generic one uses `(a as Record<string,unknown>)[sortKey]` which doesn't handle custom sort orders.
+
+## Regulatory Inline Deadline Edit (v5.1.0)
+
+In `RegulatoryTable.tsx`:
+- `TableRow` has local `useState` for `editingDeadline` / `deadlineVal`
+- Double-click the Deadline `<td>` → `DateInput` appears; Enter or blur commits via `onInlineDeadline(id, isoString | null)`
+- ✎ icon shown when `filing.deadline_is_manual === true`
+- `GroupedDeadlineField` is a separate named component (not inline in `.map()`) so it can have its own `useState`
+
+API call from `RegulatoryPage.tsx`: `updateRegulatoryFiling(id, { deadline_override: isoString })` → sets `deadline_is_manual = true` on backend.
+
+## What's Working (v5.1.0)
 
 - ✅ Full deal CRUD with auto-CIK resolution (fixed: empty-string CIK normalization)
 - ✅ Multi-select filter dropdowns on Deals and Spreads pages
@@ -161,25 +195,27 @@ A critical gotcha: in Pydantic v2 with FastAPI, fields declared as `field: str |
 - ✅ Calendar ↔ Regulatory bidirectional sync
 - ✅ Upcoming deadlines sidebar (360px, 14 items)
 - ✅ Table/grouped view toggle on regulatory page
+- ✅ Regulatory inline deadline edit (double-click in table + grouped views; ✎ indicator for manual overrides)
 - ✅ SEC EDGAR fetcher, AI export ZIP, calendar, research — all working
 - ✅ Research file upload (PDF/DOCX/TXT/etc.) with auto text extraction
 - ✅ Research item edit modal
 - ✅ SEC fetch freshness color-coding (green/orange/red by age)
 - ✅ Analysis tab: notes textarea, PDF upload, inline iframe viewer
-- ✅ Table overflow fixed (AppLayout `overflow-x: hidden` removed; DealTable `minWidth: 1000`)
+- ✅ Analysis tab: prompt preview panel (shows template for deal's region)
+- ✅ Table overflow fixed (SpreadsTable `minWidth`; DealTable `minWidth: 1000`)
 - ✅ Numeric cell font: DM Sans + `tabular-nums` (no slashed zeros)
+- ✅ Manual risk flag (Red/Yellow/Green cyclic dot) — inline-editable on Deals and Spreads tables
+- ✅ Risk flag sortable on Deals and Spreads (RISK_ORDER: green=1, yellow=2, red=3)
+- ✅ Portfolio Dashboard: 5 summary cards, approaching close table, Top 10 by potential gain, 7-day calendar widget
+- ✅ `SpreadsTotals` type extended with `avg_ann_gross` and `avg_impl_prob`
 - ✅ Light theme UI, all IT guidelines met
 
 ## What's NOT Working Yet (Roadmap)
 
 See `MIGRATION_STATUS.md` for the full prioritised backlog. Summary:
 
-1. **SpreadsTable overflow fix** — same `minWidth` approach as DealTable (High, Small effort)
-2. **Analysis Tab prompt preview** — show which template fires on export (Medium, Small effort)
-3. **Price history sparkline** — SVG trend per deal on Spreads table (Medium, Medium effort)
-4. **Portfolio Dashboard page** — landing page with portfolio summary cards (Medium, Medium effort)
-5. **Deal risk flag** — manual Red/Yellow/Green indicator (Low, Small effort)
-6. **Batch export** — "Export All Active Deals" button (Low, Small effort)
+1. **Price history sparkline** — SVG trend per deal on Spreads table (Medium, Medium effort)
+2. **Batch export** — "Export All Active Deals" button (Low, Small effort)
 
 ## How to Run
 

@@ -192,6 +192,7 @@ class SpreadRowResponse(BaseModel):
     using_override_target: bool = False
     using_override_acquirer: bool = False
     scaling: float
+    risk_flag: str | None = None
 
     # All computed fields from SpreadResult
     deal_value: float | None = None

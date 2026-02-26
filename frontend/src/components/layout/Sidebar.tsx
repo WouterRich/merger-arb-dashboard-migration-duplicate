@@ -12,6 +12,14 @@ const ICON_SIZE = 18;
 const STROKE = 1.5;
 
 const Icons = {
+  dashboard: (
+    <svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </svg>
+  ),
   deals: (
     <svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -46,7 +54,8 @@ const Icons = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Deals", icon: Icons.deals },
+  { to: "/", label: "Dashboard", icon: Icons.dashboard },
+  { to: "/deals", label: "Deals", icon: Icons.deals },
   { to: "/spreads", label: "Spreads", icon: Icons.spreads },
   { to: "/calendar", label: "Calendar", icon: Icons.calendar },
   { to: "/regulatory", label: "Regulatory", icon: Icons.regulatory },
@@ -80,7 +89,7 @@ export default function Sidebar() {
         ))}
       </nav>
       <div className={styles.footer}>
-        <span className={styles.version}>v3.1.0</span>
+        <span className={styles.version}>v5.0.0</span>
       </div>
     </aside>
   );

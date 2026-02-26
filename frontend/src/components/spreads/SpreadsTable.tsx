@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import type { SpreadRow, SpreadsTotals } from "../../types";
+import type { DealUpdate, SpreadRow, SpreadsTotals } from "../../types";
 import { StatusBadge } from "../common";
 import FilterDropdown from "../common/FilterDropdown";
 import {
@@ -22,7 +22,10 @@ type SortKey =
   | "gross_spread" | "gross_pct" | "ann_gross" | "net_spread"
   | "net_pct" | "ann_net" | "spread_on_break" | "down_pct"
   | "impl_prob" | "announcement_date" | "expected_close_date"
-  | "days" | "max_shares" | "gain_eur" | "scaling" | "px_date";
+  | "days" | "max_shares" | "gain_eur" | "scaling" | "px_date" | "risk_flag";
+
+const RISK_ORDER: Record<string, number> = { green: 1, yellow: 2, red: 3 };
+function riskSortVal(v: string | null) { return v ? (RISK_ORDER[v] ?? 99) : 0; }
 
 type SortDir = "asc" | "desc";
 
@@ -43,6 +46,7 @@ type EditCell =
   | { type: "acquirer_px"; dealId: number }
   | { type: "expected_close_date"; dealId: number }
   | { type: "spread_on_break"; dealId: number }
+  | { type: "scaling"; dealId: number }
   | null;
 
 /* ── Compute totals from filtered rows ───────────────────────── */
@@ -95,6 +99,7 @@ interface SpreadsTableProps {
   onQuickEdit: (dealId: number, field: string, value: string | null) => void;
   onPriceSubmit: (dealId: number, targetPx: number | null, acquirerPx: number | null) => void;
   onEditTerms: (dealId: number) => void;
+  onDealUpdate: (dealId: number, patch: DealUpdate) => void;
 }
 
 /* ── Component ───────────────────────────────────────────────── */
@@ -105,6 +110,7 @@ export default function SpreadsTable({
   onQuickEdit,
   onPriceSubmit,
   onEditTerms,
+  onDealUpdate,
 }: SpreadsTableProps) {
   const navigate = useNavigate();
   const [sortKey, setSortKey] = useState<SortKey>("target_ticker");
@@ -147,9 +153,16 @@ export default function SpreadsTable({
 
   const sorted = useMemo(() => {
     const arr = [...filtered];
-    arr.sort((a, b) =>
-      cmp((a as Record<string, unknown>)[sortKey],
-          (b as Record<string, unknown>)[sortKey], sortDir));
+    if (sortKey === "risk_flag") {
+      arr.sort((a, b) => {
+        const diff = riskSortVal(a.risk_flag) - riskSortVal(b.risk_flag);
+        return sortDir === "asc" ? diff : -diff;
+      });
+    } else {
+      arr.sort((a, b) =>
+        cmp((a as Record<string, unknown>)[sortKey],
+            (b as Record<string, unknown>)[sortKey], sortDir));
+    }
     return arr;
   }, [filtered, sortKey, sortDir]);
 
@@ -204,6 +217,9 @@ export default function SpreadsTable({
     } else if (type === "spread_on_break") {
       const num = parseFloat(val);
       if (!isNaN(num)) onQuickEdit(dealId, "spread_on_break", String(num));
+    } else if (type === "scaling") {
+      const num = parseFloat(val);
+      if (!isNaN(num)) onQuickEdit(dealId, "scaling", String(num));
     }
 
     cancelEdit();
@@ -216,6 +232,17 @@ export default function SpreadsTable({
 
   function isEditingCell(type: string, dealId: number) {
     return editing?.type === type && editing?.dealId === dealId;
+  }
+
+  /* -- Risk flag cycle -- */
+
+  function cycleRiskFlag(row: SpreadRow) {
+    const cycle: Record<string, string | null> = {
+      "": "green", green: "yellow", yellow: "red", red: null,
+    };
+    const current = row.risk_flag ?? "";
+    const next = Object.prototype.hasOwnProperty.call(cycle, current) ? cycle[current] : "green";
+    onDealUpdate(row.deal_id, { risk_flag: next });
   }
 
   /* -- Sort indicator -- */
@@ -256,10 +283,11 @@ export default function SpreadsTable({
 
       {/* ── Table ─────────────────────────────────────────────── */}
       <div className="table-wrap" style={{ overflowX: "auto" }}>
-        <table style={{ minWidth: 1800, tableLayout: "fixed" }}>
-          {/* Fixed column widths — sum = 1800px — guarantees tfoot alignment */}
+        <table style={{ width: "100%", minWidth: 1840, tableLayout: "fixed" }}>
+          {/* Fixed column widths — sum = 1840px — guarantees tfoot alignment */}
           <colgroup>
             <col style={{ width: 68 }} />{/* STATUS */}
+            <col style={{ width: 40 }} />{/* RISK */}
             <col style={{ width: 125 }} />{/* TICKER */}
             <col style={{ width: 55 }} />{/* REGION */}
             <col style={{ width: 60 }} />{/* TYPE */}
@@ -288,6 +316,7 @@ export default function SpreadsTable({
           <thead>
             <tr>
               <TH col="status" label="Status" />
+              <TH col="risk_flag" label="Risk" />
               <TH col="target_ticker" label="Ticker" />
               <TH col="region" label="Region" />
               <TH col="deal_type" label="Type" />
@@ -317,7 +346,7 @@ export default function SpreadsTable({
           <tbody>
             {sorted.length === 0 ? (
               <tr>
-                <td colSpan={25} style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)" }}>
+                <td colSpan={26} style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)" }}>
                   No deals match the current filters.
                 </td>
               </tr>
@@ -332,7 +361,25 @@ export default function SpreadsTable({
                     {row.status ? <StatusBadge status={row.status} /> : "—"}
                   </td>
 
-                  {/* 2 Ticker */}
+                  {/* 2 Risk */}
+                  <td
+                    style={{ textAlign: "center", cursor: "pointer" }}
+                    onClick={() => cycleRiskFlag(row)}
+                    title="Click to cycle risk flag"
+                  >
+                    {row.risk_flag ? (
+                      <span style={{
+                        display: "inline-block", width: 10, height: 10, borderRadius: "50%",
+                        background: row.risk_flag === "green" ? "#2ea86f"
+                          : row.risk_flag === "yellow" ? "#f59e0b"
+                          : "#ef4444",
+                      }} />
+                    ) : (
+                      <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: "50%", border: "1.5px solid var(--border)" }} />
+                    )}
+                  </td>
+
+                  {/* 3 Ticker */}
                   <td>
                     <strong
                       className="ticker-link"
@@ -479,11 +526,24 @@ export default function SpreadsTable({
                     )}
                   </td>
 
-                  {/* 20–25 */}
+                  {/* 20–26 */}
                   <td className="num">{row.days ?? "—"}</td>
                   <td className="num">{formatInt(row.max_shares)}</td>
                   <td className="num" style={{ color: spreadColor(row.gain_eur), fontWeight: 600 }}>{formatNumber(row.gain_eur, 0)}</td>
-                  <td className="num">{row.scaling}%</td>
+                  <td className="num editable-cell"
+                    onDoubleClick={() =>
+                      startEdit({ type: "scaling", dealId: row.deal_id },
+                        row.scaling != null ? String(row.scaling) : "")
+                    }
+                  >
+                    {isEditingCell("scaling", row.deal_id) ? (
+                      <input className="inline-input inline-input--num" type="number" step="1"
+                        value={editValue} onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={commitEdit} onKeyDown={handleKeyDown} autoFocus />
+                    ) : (
+                      <span className="editable-value">{row.scaling}%</span>
+                    )}
+                  </td>
                   <td>{formatDate(row.px_date)}</td>
                   <td>
                     <button className="btn-action"
@@ -499,6 +559,7 @@ export default function SpreadsTable({
           {/* ── Totals footer ─────────────────────────────────── */}
           <tfoot>
             <tr className="spreads-totals-row">
+              <td></td>
               <td></td>
               <td>Opportunity Set ({dealsWithPrices} deals)</td>
               <td></td>

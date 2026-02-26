@@ -19,6 +19,7 @@ export interface Deal {
   expected_close_date: string | null;
   status: string;
   region: string;
+  risk_flag: string | null;
   investment_thesis: string | null;
   notes: string | null;
   target_last_price: number | null;
@@ -51,6 +52,7 @@ export interface DealCreate {
   expected_close_date?: string | null;
   status?: string;
   region?: string;
+  risk_flag?: string | null;
   investment_thesis?: string | null;
   notes?: string | null;
 }

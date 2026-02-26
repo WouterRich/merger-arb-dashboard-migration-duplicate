@@ -42,6 +42,7 @@ class Deal(SQLModel, table=True):
     expected_close_date: date | None = Field(default=None)
     status: str = Field(default="active", max_length=50)
     region: str = Field(default="NA", max_length=20)
+    risk_flag: str | None = Field(default=None, max_length=10)
 
     # ── Narrative fields (TEXT type for unbounded content) ────────
     investment_thesis: str | None = Field(

@@ -227,6 +227,7 @@ def spreads_overview(
             using_override_target=using_override_target,
             using_override_acquirer=using_override_acquirer,
             scaling=terms.scaling or 100,
+            risk_flag=deal.risk_flag,
         )
 
         if calc:

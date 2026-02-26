@@ -1,7 +1,7 @@
 # Migration Status
 
 > Tracks feature parity between the old Flask app and this new FastAPI + React app.
-> Last updated: 2026-02-25 (v5.0.0)
+> Last updated: 2026-02-26 (v5.1.0)
 
 ## ✅ Complete
 
@@ -48,28 +48,20 @@
 | Research item edit modal | Edit button on each research row opens modal with all editable fields |
 | SEC fetch freshness indicator | Color-coded "last fetch X days ago": green <3d, orange 3–14d, red >14d |
 | Analysis tab | Notes textarea + PDF/DOCX upload + inline iframe viewer inside DealDetailPage |
-| Table overflow fix | Removed `overflow-x: hidden` from AppLayout; DealTable uses `minWidth: 1000` so all columns + action buttons are visible |
+| Analysis tab prompt preview | Collapsible panel showing which AI prompt template fires for the deal's region (first 300 chars + expand toggle + Settings link) |
+| Table overflow fix | Removed `overflow-x: hidden` from AppLayout; DealTable uses `minWidth: 1000`; SpreadsTable uses `minWidth` for all 20+ columns |
 | Font / number rendering | Switched numeric cells from Roboto Mono (slashed zero) to DM Sans + `font-variant-numeric: tabular-nums`; body font unchanged |
 | Dark theme | Full light-theme UI with CSS variables (was incorrectly documented as dark; CSS uses light palette) |
 | IT compliance | Typed schemas, centralized errors, logging, no `any`, connection pool |
+| Deal risk flag | Manual Red / Yellow / Green indicator per deal. `risk_flag` enum on `Deal` model; cyclic inline-edit (click dot to cycle); visible on Deals and Spreads tables |
+| Risk flag sortable | Sortable Risk column on both DealTable and SpreadsTable. Sort order: null first → green → yellow → red (RISK_ORDER mapping) |
+| Portfolio Dashboard | `DashboardPage.tsx` at `/` with: 5 summary cards (Active Deals, Avg Ann Gross %, Avg Ann Net %, Total Potential Gain €, Avg Impl Prob), deal status breakdown, approaching-close table (60-day window), Top 10 by potential gain table, 7-day calendar events widget |
+| Regulatory inline deadline edit | Double-click any Deadline cell in table or grouped view to edit in place. DateInput with Enter/blur commit, Escape cancel. ✎ indicator when deadline is manually overridden (`deadline_is_manual = true`) |
+| SpreadsTotals type | Extended frontend `SpreadsTotals` with `avg_ann_gross: number \| null` and `avg_impl_prob: number \| null` to match backend response |
 
 ## 🟡 Planned (Roadmap)
 
-### 1. SpreadsTable overflow / column fix
-**Priority: High** · **Effort: Small**
-
-Apply the same `minWidth` and column redistribution that fixed `DealTable` to `SpreadsTable.tsx`.
-The Spreads table has 20+ columns and currently has no explicit `minWidth`, causing the same
-clipping issue on smaller screens.
-
-### 2. Analysis Tab — Prompt Preview Panel
-**Priority: Medium** · **Effort: Small**
-
-Add a collapsible panel inside the Analysis tab showing which AI prompt template will be used
-for the export (derived from `deal.region`). Show first 300 chars with an expand toggle and
-a link to Settings to edit the template. No backend changes needed.
-
-### 3. Price History Sparkline on Spreads Table
+### 1. Price History Sparkline on Spreads Table
 **Priority: Medium** · **Effort: Medium**
 
 Inline SVG sparkline per deal row on the Spreads table showing net spread trend over the
@@ -77,23 +69,7 @@ last N price submissions. Data already stored in `DealPrice` table; API endpoint
 `GET /spreads/prices/{deal_id}` already exists. Requires a new narrow column in SpreadsTable
 and a price-history fetch per deal.
 
-### 4. Portfolio Dashboard Home Page
-**Priority: Medium** · **Effort: Medium**
-
-New `DashboardPage.tsx` as the `/` landing route with:
-- Summary cards: total active deals, weighted avg net spread (ann.), total exposure (EUR), pending regulatory filings
-- Reuse existing `UpcomingDeadlines` component for the sidebar widget
-- Deal status breakdown pills (Active N | Pending N | Closed N | Terminated N)
-- Deals approaching outside date (expected_close < 60 days, sorted)
-No new backend endpoints needed.
-
-### 5. Deal Quick-Risk Flag
-**Priority: Low** · **Effort: Small**
-
-Manual Red / Yellow / Green indicator per deal. New `risk_flag` enum field on `Deal` model.
-Inline-editable from the Deals table. Useful for quickly spotting high-risk positions.
-
-### 6. Batch Export
+### 2. Batch Export
 **Priority: Low** · **Effort: Small**
 
 "Export All Active Deals" button on the Deals page. Loops through active deals and triggers

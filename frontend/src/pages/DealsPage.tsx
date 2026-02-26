@@ -121,7 +121,7 @@ export default function DealsPage() {
       </div>
 
       {error && <ErrorAlert message={error} />}
-      {loading && <LoadingSpinner />}
+      {loading && !data && <LoadingSpinner />}
       {data && (
         <div className="card">
           <DealTable

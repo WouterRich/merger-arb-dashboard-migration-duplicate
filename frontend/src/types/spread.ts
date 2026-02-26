@@ -97,6 +97,13 @@ export interface SpreadRow {
   target_ticker: string | null;
   deal_type: string;
   acquirer_ticker: string | null;
+  status: string | null;
+  region: string | null;
+  deal_currency: string | null;
+  announcement_date: string | null;
+  expected_close_date: string | null;
+  spread_on_break: number | null;
+  risk_flag: string | null;
   target_px: number | null;
   acquirer_px: number | null;
   px_date: string | null;
@@ -130,6 +137,8 @@ export interface SpreadsTotals {
   risk_eur: number;
   count: number;
   avg_ann_net: number | null;
+  avg_ann_gross: number | null;
+  avg_impl_prob: number | null;
 }
 
 export interface DealWithoutTerms {

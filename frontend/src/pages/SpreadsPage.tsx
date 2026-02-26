@@ -12,11 +12,13 @@ import {
   createFundRate,
   deleteFundRate,
 } from "../api/spreads";
+import { updateDeal } from "../api/deals";
 import SpreadsTable from "../components/spreads/SpreadsTable";
 import SpreadTermsForm from "../components/spreads/SpreadTermsForm";
 import FundSettingsPanel from "../components/spreads/FundSettingsPanel";
 import { ErrorAlert, LoadingSpinner } from "../components/common";
 import type {
+  DealUpdate,
   FundRate,
   FundSettings,
   SpreadTerms,
@@ -44,6 +46,11 @@ export default function SpreadsPage() {
     useApi<FundSettings>(settingsFetcher);
   const { data: fundRates, refetch: refetchRates } =
     useApi<FundRate[]>(ratesFetcher);
+
+  async function handleDealUpdate(dealId: number, patch: DealUpdate) {
+    await updateDeal(dealId, patch);
+    refetch();
+  }
 
   async function handleQuickEdit(
     dealId: number,
@@ -109,16 +116,17 @@ export default function SpreadsPage() {
 
       {tab === "overview" && (
         <>
-          {loading && <LoadingSpinner />}
+          {loading && !overview && <LoadingSpinner />}
           {overview && (
             <>
               <div className="card">
                 <SpreadsTable
                   spreads={overview.spreads ?? []}
-                  totals={overview.totals ?? { gain_eur: 0, risk_eur: 0, count: 0, avg_ann_net: null }}
+                  totals={overview.totals ?? { gain_eur: 0, risk_eur: 0, count: 0, avg_ann_net: null, avg_ann_gross: null, avg_impl_prob: null }}
                   onQuickEdit={handleQuickEdit}
                   onPriceSubmit={handlePriceSubmit}
                   onEditTerms={openTermsEdit}
+                  onDealUpdate={handleDealUpdate}
                 />
               </div>
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { getDeal, updateDeal, deleteDeal } from "../api/deals";
 import {
@@ -8,6 +8,7 @@ import {
   uploadAnalysisFile,
   analysisFileUrl,
   exportDeal,
+  getPrompt,
 } from "../api/analysis";
 import {
   listResearchItems,
@@ -50,6 +51,7 @@ import {
 import { formatDate, formatNumber, humanize } from "../utils/format";
 import type {
   CalendarEventCreate,
+  CustomPrompt,
   Deal,
   DealAnalysis,
   DealCreate,
@@ -102,6 +104,15 @@ export default function DealDetailPage() {
   const [notesSaved, setNotesSaved] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [dealPrompt, setDealPrompt] = useState<CustomPrompt | null>(null);
+  const [promptExpanded, setPromptExpanded] = useState(false);
+
+  function dealPromptKey(region: string): string {
+    if (region === "NA") return "deal_analysis";
+    if (region === "EU") return "deal_analysis_eu";
+    if (region === "UK") return "deal_analysis_uk";
+    return "deal_analysis_intl";
+  }
 
   const dealFetcher = useCallback(() => getDeal(id), [id]);
   const researchFetcher = useCallback(() => listResearchItems(id), [id]);
@@ -143,6 +154,14 @@ export default function DealDetailPage() {
     });
   }, [id]);
 
+  // Fetch deal-specific AI prompt when region is known
+  useEffect(() => {
+    if (!deal) return;
+    getPrompt(dealPromptKey(deal.region ?? ""))
+      .then(setDealPrompt)
+      .catch(() => setDealPrompt(null));
+  }, [deal?.id, deal?.region]);
+
   /* ── Handlers ── */
 
   async function handleUpdate(payload: DealCreate) {
@@ -153,7 +172,7 @@ export default function DealDetailPage() {
 
   async function handleDelete() {
     await deleteDeal(id);
-    navigate("/");
+    navigate("/deals");
   }
 
   async function handleAddResearch(data: ResearchItemCreate) {
@@ -285,7 +304,7 @@ export default function DealDetailPage() {
       {/* Header */}
       <div className="page-header">
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button className="btn-icon" onClick={() => navigate("/")}>
+          <button className="btn-icon" onClick={() => navigate("/deals")}>
             ←
           </button>
           <div>
@@ -433,6 +452,46 @@ export default function DealDetailPage() {
                 style={{ width: "100%", fontSize: "0.85rem" }}
               />
             </div>
+
+            {/* AI Prompt Preview */}
+            {dealPrompt && (
+              <div style={{ marginBottom: 20, border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-md)", padding: "12px 14px", background: "var(--bg-secondary)" }}>
+                <div className="flex-between" style={{ marginBottom: promptExpanded ? 10 : 0 }}>
+                  <span className="section-label" style={{ margin: 0 }}>
+                    AI Prompt — {dealPrompt.prompt_name}
+                  </span>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <Link to="/settings" style={{ fontSize: "0.75rem", color: "var(--accent)" }}>
+                      Edit in Settings
+                    </Link>
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => setPromptExpanded((v) => !v)}
+                    >
+                      {promptExpanded ? "Collapse" : "Preview"}
+                    </button>
+                  </div>
+                </div>
+                {promptExpanded && (
+                  <pre style={{
+                    margin: 0,
+                    fontSize: "0.75rem",
+                    color: "var(--text-secondary)",
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                    maxHeight: 220,
+                    overflowY: "auto",
+                    background: "var(--bg-tertiary)",
+                    borderRadius: "var(--radius-sm)",
+                    padding: "10px 12px",
+                    lineHeight: 1.5,
+                  }}>
+                    {dealPrompt.prompt_text.slice(0, 300)}
+                    {dealPrompt.prompt_text.length > 300 && "…"}
+                  </pre>
+                )}
+              </div>
+            )}
 
             {/* PDF upload */}
             <div style={{ marginBottom: 16 }}>
